@@ -11,6 +11,11 @@ import type {
   ResourceDraft,
 } from "./types";
 import type { Occupancy, Booking, SpaceKind } from "../types/campus";
+import type {
+  ImportPreviewRequestPayload,
+  ImportPreviewResult,
+  ImportConfirmResult,
+} from "../types/api";
 
 const demoTypes: Record<SpaceKind, string> = {
   LIBRARY_SEAT: "LIBRARY_SEAT",
@@ -416,6 +421,39 @@ export function createDemoCampusService(
     return true;
   }
 
+  async function previewScheduleImport(
+    payload: ImportPreviewRequestPayload,
+  ): Promise<ImportPreviewResult> {
+    const items = payload.rows.map((row) => ({
+      rowNumber: row.rowNumber,
+      resourceId: row.resourceId,
+      resourceName: "",
+      startAt: row.startTime ?? null,
+      endAt: row.endTime ?? null,
+      status: "READY" as const,
+      reason: null,
+      expandedFrom: null,
+    }));
+    return {
+      summary: { total: items.length, ready: items.length, error: 0, pending: 0 },
+      items,
+    };
+  }
+
+  async function confirmScheduleImport(
+    payload: ImportPreviewRequestPayload,
+  ): Promise<ImportConfirmResult> {
+    notify("演示模式：课表导入不会写入数据库。");
+    return {
+      batchId: "demo",
+      successCount: payload.rows.length,
+      errorCount: 0,
+      pendingCount: 0,
+      written: [],
+      errors: [],
+    };
+  }
+
   const realAttendanceOnly = async () => {
     throw new Error("到离场操作需要后端接口模式，演示数据不会登记签到。");
   };
@@ -446,5 +484,7 @@ export function createDemoCampusService(
     createSchedule,
     updateSchedule,
     deleteSchedule,
+    previewScheduleImport,
+    confirmScheduleImport,
   };
 }

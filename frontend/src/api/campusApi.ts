@@ -18,6 +18,9 @@ import type {
   ScheduleType,
   ScheduleCreatePayload,
   ScheduleUpdatePayload,
+  ImportPreviewRequestPayload,
+  ImportPreviewResult,
+  ImportConfirmResult,
 } from "../types/api";
 import type { Booking, Space, SpaceKind } from "../types/campus";
 import type {
@@ -645,6 +648,21 @@ export function createApiCampusService(
     notify("时段安排已由后端删除。");
     return true;
   }
+  async function previewScheduleImport(
+    payload: ImportPreviewRequestPayload,
+  ): Promise<ImportPreviewResult> {
+    return schedulesApi.previewImport(payload);
+  }
+  async function confirmScheduleImport(
+    payload: ImportPreviewRequestPayload,
+  ): Promise<ImportConfirmResult> {
+    const version = epoch;
+    const result = await schedulesApi.confirmImport(payload);
+    current(version);
+    await refreshAfterWrite(version);
+    notify("课表已导入并写入教学占用。");
+    return result;
+  }
   async function reservationAction(
     action: "cancel" | "checkIn" | "checkOut",
     reservationId: string,
@@ -709,6 +727,8 @@ export function createApiCampusService(
     createSchedule,
     updateSchedule,
     deleteSchedule,
+    previewScheduleImport,
+    confirmScheduleImport,
     addOccupancy: async () => {
       throw new HttpError(
         "NOT_IMPLEMENTED",

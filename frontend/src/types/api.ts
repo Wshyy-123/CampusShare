@@ -133,3 +133,71 @@ export interface CardSwipePayload {
   resourceId: string;
   source: "CARD_SIMULATION";
 }
+
+// ===== S2-03 / S2-04 课表批量导入 =====
+
+export interface ImportPeriod {
+  period: number;
+  startTime: string;
+  endTime: string;
+}
+
+export interface ImportConfig {
+  firstWeekStartDate: string;
+  periods: ImportPeriod[];
+}
+
+export interface ImportRowPayload {
+  rowNumber: number;
+  resourceId: string;
+  date?: string;
+  startTime?: string;
+  endTime?: string;
+  weeks?: string;
+  weekday?: number;
+  periodStart?: number;
+  periodEnd?: number;
+  note?: string;
+}
+
+export interface ImportPreviewRequestPayload {
+  importType: "DATE" | "WEEKLY";
+  fileName: string;
+  config?: ImportConfig;
+  rows: ImportRowPayload[];
+}
+
+export interface ImportPreviewItem {
+  rowNumber: number;
+  resourceId: string;
+  resourceName: string;
+  startAt: string | null;
+  endAt: string | null;
+  status: "READY" | "ERROR" | "PENDING";
+  reason: string | null;
+  expandedFrom: string | null;
+}
+
+export interface ImportPreviewResult {
+  summary: { total: number; ready: number; error: number; pending: number };
+  items: ImportPreviewItem[];
+}
+
+export interface ImportWritten {
+  scheduleId: string;
+  resourceId: string;
+  resourceName: string;
+  startAt: string;
+  endAt: string;
+  note: string | null;
+}
+
+export interface ImportConfirmResult {
+  batchId: string;
+  successCount: number;
+  errorCount: number;
+  pendingCount: number;
+  written: ImportWritten[];
+  errors: ImportPreviewItem[];
+}
+

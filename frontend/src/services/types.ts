@@ -7,6 +7,9 @@ import type {
   Reservation,
   PlaceScanPayload,
   CardSwipePayload,
+  ImportPreviewRequestPayload,
+  ImportPreviewResult,
+  ImportConfirmResult,
 } from "../types/api";
 import type { Booking, Occupancy, Space } from "../types/campus";
 
@@ -115,6 +118,12 @@ export interface CampusService {
     payload: ScheduleUpdatePayload,
   ): Promise<boolean>;
   deleteSchedule(scheduleId: string, type: Schedule["type"]): Promise<boolean>;
+  previewScheduleImport(
+    payload: ImportPreviewRequestPayload,
+  ): Promise<ImportPreviewResult>;
+  confirmScheduleImport(
+    payload: ImportPreviewRequestPayload,
+  ): Promise<ImportConfirmResult>;
   addOccupancy(
     resourceId: string,
     date: string,

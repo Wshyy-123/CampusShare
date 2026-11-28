@@ -54,8 +54,8 @@
 
     <insert id="insertTeachingBlock" parameterType="org.campus.campussharebackend.resource.entity.BlockRecord"
             useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO resource_block (resource_id, block_type, start_at, end_at, reason)
-        VALUES (#{resourceId}, 'TEACHING', #{startAt}, #{endAt}, #{reason})
+        INSERT INTO resource_block (resource_id, block_type, start_at, end_at, reason, source_batch_id)
+        VALUES (#{resourceId}, 'TEACHING', #{startAt}, #{endAt}, #{reason}, #{sourceBatchId})
     </insert>
 
     <update id="updateOpening">
