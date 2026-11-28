@@ -240,93 +240,77 @@ paths:
   /admin/schedule-imports/preview:
     post:
       operationId: previewScheduleImport
-      summary: 预览课表批量导入（按具体日期或按教学周展开），仅校验与展开，不落库
+      summary: 预览课表补导，返回文件行、展开时段和预计受影响预约
+      description: 预览为只读。未开始且未到场的冲突预约可以取消，已开始或已到场的预约会使相应课程行标为 PENDING。
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/ImportPreviewRequest'
+            schema: {$ref: '#/components/schemas/ImportPreviewRequest'}
       responses:
         '200':
-          description: 逐行校验与周期展开结果，含成功、错误、待处理分类
+          description: 返回逐行预览，READY 行可确认，ERROR 和 PENDING 行需要修正或处理。
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/ImportPreviewResponse'
+              schema: {$ref: '#/components/schemas/ImportPreviewResponse'}
         '401':
           description: 未登录（AUTH_REQUIRED）
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
         '403':
-          description: 非资源管理员（FORBIDDEN）
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
+          description: 非资源管理员或 CSRF 校验失败
 
   /admin/schedule-imports/confirm:
     post:
       operationId: confirmScheduleImport
-      summary: 确认导入，将校验通过的条目写入教学占用并记录导入批次溯源
+      summary: 确认补导，复核预约并记录逐行结果
+      description: |
+        在资源锁内按 [开始, 结束) 复核。到达预约开始时间、状态为 CHECKED_IN 或已有签到时间的预约受保护。
+        课程、预约取消、历史及批次结果在同一事务提交。冲突可取消时标记 COURSE_CONFLICT，不记未到违规。
+        相同资源、起止和规范化课程说明复用原教学占用。不同教学、外部或停用占用重叠标为 PENDING。
+        有效课程行可和 ERROR/PENDING 行一起返回；实际写入任一步骤失败会回滚整次确认。
+        同一管理员复用 clientRequestId 和相同请求内容时返回已保存结果，旧客户端可省略编号。
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/ImportPreviewRequest'
+            schema: {$ref: '#/components/schemas/ImportPreviewRequest'}
       responses:
         '200':
-          description: 导入完成，返回批次编号与写入/未写入条目
+          description: 批次已提交。SUCCESS、ERROR、PENDING 按展开后的时段返回，格式错误按原文件行返回。
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/ImportConfirmResponse'
+              schema: {$ref: '#/components/schemas/ImportConfirmResponse'}
+        '400':
+          description: 导入类型或提交编号不合法（INVALID_ARGUMENT）
         '401':
           description: 未登录（AUTH_REQUIRED）
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
         '403':
-          description: 非资源管理员（FORBIDDEN）
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
+          description: 非资源管理员或 CSRF 校验失败
+        '409':
+          description: 相同编号提交了不同请求内容（IDEMPOTENCY_CONFLICT），或锁冲突请用原编号重试（RESERVATION_RETRY）。
+        '500':
+          description: 写入失败，当前确认已回滚（INTERNAL_ERROR）。
 
   /admin/schedule-imports/{batchId}:
     get:
       operationId: getScheduleImportBatch
-      summary: 查询导入批次溯源信息（文件、学期配置快照、操作人与统计）
+      summary: 资源管理员按批次查询文件和已保存的逐行结果
       parameters:
         - name: batchId
           in: path
           required: true
-          schema:
-            type: string
-            pattern: '^[1-9][0-9]*$'
+          schema: {type: string, pattern: '^[1-9][0-9]*$'}
       responses:
         '200':
-          description: 导入批次详情
+          description: 导入批次详情。旧批次 result 为 null。
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/ImportBatchResponse'
+              schema: {$ref: '#/components/schemas/ImportBatchResponse'}
         '401':
           description: 未登录（AUTH_REQUIRED）
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
         '403':
           description: 非资源管理员（FORBIDDEN）
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
+        '404':
+          description: 导入批次不存在（BATCH_NOT_FOUND）
 
 components:
   securitySchemes:
@@ -428,7 +412,11 @@ components:
       required: [importType, rows]
       properties:
         importType: {type: string, enum: [DATE, WEEKLY]}
-        fileName: {type: string}
+        fileName: {type: string, maxLength: 255}
+        clientRequestId:
+          type: string
+          pattern: '^[A-Za-z0-9._:-]{1,100}$'
+          description: 确认使用的幂等标识。重试保持原值，新提交使用新值。预览不读取此字段。
         config: {$ref: '#/components/schemas/ImportConfig'}
         rows:
           type: array
@@ -438,13 +426,29 @@ components:
       required: [rowNumber, status]
       properties:
         rowNumber: {type: integer}
-        resourceId: {type: string}
-        resourceName: {type: string}
+        resourceId: {type: string, nullable: true}
+        resourceName: {type: string, nullable: true}
         startAt: {type: string, format: date-time, nullable: true}
         endAt: {type: string, format: date-time, nullable: true}
-        status: {type: string, enum: [READY, ERROR, PENDING]}
+        status: {type: string, enum: [READY, SUCCESS, ERROR, PENDING]}
         reason: {type: string, nullable: true}
         expandedFrom: {type: string, nullable: true, description: 周期展开来源说明}
+        code:
+          type: string
+          enum: [READY, WILL_CANCEL, IMPORTED, ALREADY_IMPORTED, INVALID_ROW, RESERVATION_PROTECTED, BLOCK_OVERLAP]
+        note: {type: string, nullable: true}
+        scheduleId: {type: string, nullable: true}
+        sourceBatchId: {type: string, nullable: true}
+        affectedReservations:
+          type: array
+          items:
+            type: object
+            required: [reservationId, startAt, endAt, status]
+            properties:
+              reservationId: {type: string}
+              startAt: {type: string, format: date-time}
+              endAt: {type: string, format: date-time}
+              status: {type: string, enum: [RESERVED, CHECKED_IN, CANCELLED]}
     ImportPreviewResponse:
       type: object
       required: [code, message, data, requestId]
@@ -467,34 +471,41 @@ components:
               type: array
               items: {$ref: '#/components/schemas/ImportItem'}
         requestId: {type: string}
+    ImportConfirmResult:
+      type: object
+      required: [batchId, successCount, errorCount, pendingCount, duplicateCount, written, errors, items]
+      properties:
+        batchId: {type: string}
+        successCount: {type: integer, description: 本批次新增的教学占用数}
+        errorCount: {type: integer}
+        pendingCount: {type: integer}
+        duplicateCount: {type: integer, description: 已存在并复用的教学占用数}
+        written:
+          type: array
+          items:
+            type: object
+            properties:
+              scheduleId: {type: string}
+              resourceId: {type: string}
+              resourceName: {type: string}
+              startAt: {type: string, format: date-time}
+              endAt: {type: string, format: date-time}
+              note: {type: string, nullable: true}
+        errors:
+          type: array
+          description: ERROR 和 PENDING 行的兼容视图
+          items: {$ref: '#/components/schemas/ImportItem'}
+        items:
+          type: array
+          description: 按源文件行及教学周正序返回，包括成功、错误和需处理等所有行。
+          items: {$ref: '#/components/schemas/ImportItem'}
     ImportConfirmResponse:
       type: object
       required: [code, message, data, requestId]
       properties:
         code: {type: string, enum: [OK]}
         message: {type: string}
-        data:
-          type: object
-          required: [batchId, successCount, errorCount, pendingCount, written, errors]
-          properties:
-            batchId: {type: string}
-            successCount: {type: integer}
-            errorCount: {type: integer}
-            pendingCount: {type: integer}
-            written:
-              type: array
-              items:
-                type: object
-                properties:
-                  scheduleId: {type: string}
-                  resourceId: {type: string}
-                  resourceName: {type: string}
-                  startAt: {type: string, format: date-time}
-                  endAt: {type: string, format: date-time}
-                  note: {type: string, nullable: true}
-            errors:
-              type: array
-              items: {$ref: '#/components/schemas/ImportItem'}
+        data: {$ref: '#/components/schemas/ImportConfirmResult'}
         requestId: {type: string}
     ImportBatchResponse:
       type: object
@@ -517,6 +528,10 @@ components:
             pendingCount: {type: integer}
             createdAt: {type: string, format: date-time}
             confirmedAt: {type: string, format: date-time, nullable: true}
+            result:
+              nullable: true
+              allOf:
+                - $ref: '#/components/schemas/ImportConfirmResult'
         requestId: {type: string}
     Error:
       type: object

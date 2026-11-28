@@ -3,6 +3,7 @@ package org.campus.campussharebackend.schedule.importer.controller;
 import org.campus.campussharebackend.common.ApiResponse;
 import org.campus.campussharebackend.schedule.importer.dto.ImportPreviewRequest;
 import org.campus.campussharebackend.schedule.importer.service.ScheduleImportService;
+import org.campus.campussharebackend.schedule.importer.vo.ImportBatchVO;
 import org.campus.campussharebackend.schedule.importer.vo.ImportConfirmResultVO;
 import org.campus.campussharebackend.schedule.importer.vo.ImportPreviewVO;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,7 +34,7 @@ public class AdminScheduleImportController {
     }
 
     @GetMapping("/schedule-imports/{batchId}")
-    public ApiResponse<?> batch(@PathVariable String batchId) {
+    public ApiResponse<ImportBatchVO> batch(@PathVariable String batchId) {
         return ApiResponse.ok("导入批次", importService.findBatch(batchId));
     }
 }

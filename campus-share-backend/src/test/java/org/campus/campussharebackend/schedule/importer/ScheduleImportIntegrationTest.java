@@ -29,9 +29,9 @@ class ScheduleImportIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
-    void datePreviewClassifiesReadyErrorAndPending() throws Exception {
+    void datePreviewClassifiesReservationThatCanBeCancelledAsReady() throws Exception {
         String tomorrow = LocalDate.now(ZONE).plusDays(1).toString();
-        // 先为 201 建立一条有效预约，用于冲突待处理校验
+        // 未来未到场的冲突预约在预览中可取消。
         insertReservation(1, 201, "import-conflict", tomorrowAt(10, 0), tomorrowAt(11, 0),
                 "RESERVED", null, null);
 
@@ -46,12 +46,12 @@ class ScheduleImportIntegrationTest extends IntegrationTestBase {
                         .with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body(payload)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.summary.total").value(4))
-                .andExpect(jsonPath("$.data.summary.ready").value(1))
+                .andExpect(jsonPath("$.data.summary.ready").value(2))
                 .andExpect(jsonPath("$.data.summary.error").value(2))
-                .andExpect(jsonPath("$.data.summary.pending").value(1))
+                .andExpect(jsonPath("$.data.summary.pending").value(0))
                 .andExpect(jsonPath("$.data.items[?(@.rowNumber == 2 && @.status == 'READY')]").exists())
                 .andExpect(jsonPath("$.data.items[?(@.rowNumber == 3 && @.status == 'ERROR')]").exists())
-                .andExpect(jsonPath("$.data.items[?(@.rowNumber == 5 && @.status == 'PENDING')]").exists());
+                .andExpect(jsonPath("$.data.items[?(@.rowNumber == 5 && @.status == 'READY' && @.code == 'WILL_CANCEL')]").exists());
     }
 
     @Test

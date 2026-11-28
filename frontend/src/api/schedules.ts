@@ -5,7 +5,9 @@ import type {
   ScheduleUpdatePayload,
   ImportPreviewRequestPayload,
   ImportPreviewResult,
+  ImportConfirmPayload,
   ImportConfirmResult,
+  ImportBatch,
 } from "../types/api";
 import { queryString, request } from "./http";
 
@@ -64,10 +66,14 @@ export const schedulesApi = {
     });
   },
 
-  confirmImport(payload: ImportPreviewRequestPayload): Promise<ImportConfirmResult> {
+  confirmImport(payload: ImportConfirmPayload): Promise<ImportConfirmResult> {
     return request<ImportConfirmResult>("/admin/schedule-imports/confirm", {
       method: "POST",
       body: JSON.stringify(payload),
     });
+  },
+
+  importBatch(batchId: string): Promise<ImportBatch> {
+    return request<ImportBatch>(`/admin/schedule-imports/${encodeURIComponent(batchId)}`);
   },
 };
