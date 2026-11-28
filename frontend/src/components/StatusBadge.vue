@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { cancelReasonLabel } from "../utils/presentation";
 
 const props = defineProps<{
   status: string;
@@ -17,10 +18,8 @@ const label = computed(() => {
   if (props.status === "CHECKED_IN") return "已确认到馆";
   if (props.status === "COMPLETED") return "已完成";
   if (props.status === "CANCELLED") {
-    if (props.cancelReason === "USER_CANCEL") return "已取消 · 本人取消";
-    if (props.cancelReason === "NO_SHOW") return "已取消 · 未到超时";
-    if (props.cancelReason === "RESOURCE_DISABLED") return "已取消 · 资源停用";
-    return "已取消";
+    const reason = cancelReasonLabel(props.cancelReason);
+    return reason ? `已取消 · ${reason}` : "已取消";
   }
   return props.status;
 });

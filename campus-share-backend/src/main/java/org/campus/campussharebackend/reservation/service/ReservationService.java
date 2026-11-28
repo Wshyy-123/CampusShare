@@ -12,6 +12,9 @@ import org.campus.campussharebackend.reservation.dto.CreateReservationRequest;
 import org.campus.campussharebackend.reservation.entity.ReservationRecord;
 import org.campus.campussharebackend.reservation.entity.ReservationRow;
 import org.campus.campussharebackend.reservation.mapper.ReservationRepository;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.campus.campussharebackend.reservation.vo.CourseConflictDetails;
 import org.campus.campussharebackend.reservation.vo.ReservationVO;
 import org.campus.campussharebackend.resource.entity.ResourceRecord;
 import org.campus.campussharebackend.resource.mapper.ResourceMapper;
@@ -38,17 +41,19 @@ public class ReservationService {
     private final ResourceAvailabilityGuard availabilityGuard;
     private final CurrentUserProvider currentUserProvider;
     private final Clock clock;
+    private final ObjectMapper json;
 
     public ReservationService(ReservationRepository reservationMapper,
                               ResourceMapper resourceMapper,
                               ResourceAvailabilityGuard availabilityGuard,
                               CurrentUserProvider currentUserProvider,
-                              @Qualifier("lifecycleClock") Clock clock) {
+                              @Qualifier("lifecycleClock") Clock clock, ObjectMapper json) {
         this.reservationMapper = reservationMapper;
         this.resourceMapper = resourceMapper;
         this.availabilityGuard = availabilityGuard;
         this.currentUserProvider = currentUserProvider;
         this.clock = clock;
+        this.json = json;
     }
 
     public record CreateResult(ReservationVO reservation, boolean created) {
@@ -241,7 +246,8 @@ public class ReservationService {
                 TimeFormats.format(row.getCheckInAt()),
                 TimeFormats.format(row.getCheckOutAt()),
                 row.getCancelReason(),
-                TimeFormats.format(row.getCreatedAt()));
+                TimeFormats.format(row.getCreatedAt()),
+                readCourseConflict(row.getCourseConflictJson()));
     }
 
     private ReservationVO toVO(ReservationRecord record, ResourceRecord resource) {
@@ -260,6 +266,15 @@ public class ReservationService {
                 TimeFormats.format(record.getCheckInAt()),
                 TimeFormats.format(record.getCheckOutAt()),
                 record.getCancelReason(),
-                TimeFormats.format(record.getCreatedAt()));
+                TimeFormats.format(record.getCreatedAt()), null);
+    }
+
+    private CourseConflictDetails readCourseConflict(String detail) {
+        if (detail == null) return null;
+        try {
+            return json.readValue(detail, CourseConflictDetails.class);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Could not read course conflict history", exception);
+        }
     }
 }

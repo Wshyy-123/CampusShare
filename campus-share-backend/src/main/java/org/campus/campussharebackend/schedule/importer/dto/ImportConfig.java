@@ -16,6 +16,6 @@ public record ImportConfig(LocalDate firstWeekStartDate, List<Period> periods) {
 
     public Period periodAt(int period) {
         if (periods == null) return null;
-        return periods.stream().filter(p -> p.period() == period).findFirst().orElse(null);
+        return periods.stream().filter(p -> p != null && p.period() == period).findFirst().orElse(null);
     }
 }

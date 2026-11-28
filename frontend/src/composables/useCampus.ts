@@ -126,5 +126,7 @@ export function useCampus() {
     confirmScheduleImport: async (
       ...args: Parameters<typeof service.confirmScheduleImport>
     ) => run(() => service.confirmScheduleImport(...args)),
+    loadScheduleImportBatch: async (batchId: string) =>
+      run(() => service.loadScheduleImportBatch(batchId)),
   };
 }

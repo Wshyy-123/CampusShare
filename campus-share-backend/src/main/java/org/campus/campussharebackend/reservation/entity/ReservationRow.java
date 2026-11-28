@@ -1,6 +1,16 @@
 package org.campus.campussharebackend.reservation.entity;
 
 public class ReservationRow extends ReservationRecord {
+    private String courseConflictJson;
+
+    public String getCourseConflictJson() {
+        return courseConflictJson;
+    }
+
+    public void setCourseConflictJson(String courseConflictJson) {
+        this.courseConflictJson = courseConflictJson;
+    }
+
 
     private String resourceName;
     private String resourceType;

@@ -71,13 +71,21 @@
         ORDER BY start_at
     </select>
 
-    <select id="listBlocksForDate" resultType="org.campus.campussharebackend.resource.entity.BlockRecord">
-        SELECT id, resource_id, block_type, start_at, end_at, reason
+    <sql id="overlappingBlocks">
+        SELECT id, resource_id, block_type, start_at, end_at, reason, source_batch_id
         FROM resource_block
         WHERE resource_id = #{resourceId}
           AND start_at &lt; #{dayEnd}
           AND end_at &gt; #{dayStart}
-        ORDER BY start_at
+        ORDER BY start_at, id
+    </sql>
+
+    <select id="listBlocksForDate" resultType="org.campus.campussharebackend.resource.entity.BlockRecord">
+        <include refid="overlappingBlocks"/>
+    </select>
+
+    <select id="lockBlocks" resultType="org.campus.campussharebackend.resource.entity.BlockRecord">
+        <include refid="overlappingBlocks"/> FOR UPDATE
     </select>
 
     <sql id="adminFilter">

@@ -10,8 +10,10 @@ import java.util.List;
  * @param fileName 源文件名，用于溯源
  * @param config 周期课表学期配置（WEEKLY 类型必填）
  * @param rows 解析后的行集合
+ * @param clientRequestId 同一次确认导入的重试标识，预览不使用
  */
-public record ImportPreviewRequest(String importType, String fileName, ImportConfig config, List<ImportRow> rows) {
+public record ImportPreviewRequest(String importType, String fileName, ImportConfig config,
+                                   List<ImportRow> rows, String clientRequestId) {
 
     public boolean weekly() {
         return "WEEKLY".equalsIgnoreCase(importType);

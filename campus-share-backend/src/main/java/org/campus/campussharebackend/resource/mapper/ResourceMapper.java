@@ -37,6 +37,10 @@ public interface ResourceMapper {
                                             @Param("dayStart") LocalDateTime dayStart,
                                             @Param("dayEnd") LocalDateTime dayEnd);
 
+    List<BlockRecord> lockBlocks(@Param("resourceId") long resourceId,
+                                 @Param("dayStart") LocalDateTime start,
+                                 @Param("dayEnd") LocalDateTime end);
+
     List<BlockRecord> listBlocksForDate(@Param("resourceId") long resourceId,
                                         @Param("dayStart") LocalDateTime dayStart,
                                         @Param("dayEnd") LocalDateTime dayEnd);

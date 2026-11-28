@@ -1,4 +1,4 @@
-"""Render historical 001-008 migrations for a fresh MySQL 5.7 database.
+"""Render numbered migrations for a fresh MySQL 5.7 database.
 
 Original migrations remain unchanged. New installations should use the final
 schema and demo/snapshot files under campus-share-backend/docs/datebase/mysql57.
@@ -14,7 +14,7 @@ SOURCE = ROOT / "campus-share-backend/docs/datebase"
 def render(database: str):
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", database):
         raise ValueError("Invalid database identifier")
-    for path in sorted(SOURCE.glob("00*.sql")):
+    for path in sorted(SOURCE.glob("[0-9][0-9][0-9]_*.sql")):
         sql = path.read_text(encoding="utf-8")
         sql = sql.replace("utf8mb4_0900_ai_ci", "utf8mb4_unicode_ci")
         sql = sql.replace("CREATE DATABASE IF NOT EXISTS campusshare", f"CREATE DATABASE IF NOT EXISTS `{database}`")

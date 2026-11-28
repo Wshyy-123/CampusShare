@@ -27,13 +27,19 @@ public interface LifecycleMapper {
     @Select("SELECT id, resource_type, enabled FROM resource WHERE id = #{id} FOR UPDATE")
     Resource lockResource(long id);
 
-    @Select("""
+    String OVERLAPPING_RESERVATIONS = """
             SELECT id, user_id, resource_id, start_at, end_at, accepted_at, status, check_in_at
             FROM reservation WHERE resource_id = #{resourceId}
               AND status IN ('RESERVED', 'CHECKED_IN')
               AND start_at < #{end} AND end_at > #{start}
-            ORDER BY id FOR UPDATE
-            """)
+            ORDER BY id
+            """;
+
+    @Select(OVERLAPPING_RESERVATIONS)
+    List<Reservation> findAffected(@Param("resourceId") long resourceId,
+                                  @Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+
+    @Select(OVERLAPPING_RESERVATIONS + " FOR UPDATE")
     List<Reservation> lockAffected(@Param("resourceId") long resourceId,
                                    @Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 
@@ -72,6 +78,14 @@ public interface LifecycleMapper {
     void insertEvent(@Param("id") long id, @Param("operatorId") Long operatorId,
                      @Param("now") LocalDateTime now, @Param("requestId") String requestId,
                      @Param("reason") String reason);
+
+    @Insert("""
+            INSERT INTO reservation_event(reservation_id, event_type, operator_id, occurred_at, request_id, reason, detail_json)
+            VALUES(#{id}, 'CANCELLED', #{operatorId}, #{now}, #{requestId}, 'COURSE_CONFLICT', #{detailJson})
+            """)
+    void insertCourseConflictEvent(@Param("id") long id, @Param("operatorId") long operatorId,
+                                   @Param("now") LocalDateTime now, @Param("requestId") String requestId,
+                                   @Param("detailJson") String detailJson);
 
     @Insert("""
             INSERT INTO violation_record(reservation_id, user_id, violation_type, occurred_at)

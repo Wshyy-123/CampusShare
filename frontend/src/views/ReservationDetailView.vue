@@ -9,7 +9,7 @@ import { useCurrentTime } from "../composables/useCurrentTime";
 import LibraryCardPanel from "../components/LibraryCardPanel.vue";
 import { authState } from "../stores/auth";
 import PlaceCodeDialog from "../components/PlaceCodeDialog.vue";
-import { resourceTypeLabel, stateLabels } from "../utils/presentation";
+import { cancelReasonLabel, resourceTypeLabel, stateLabels } from "../utils/presentation";
 import StatusBadge from "../components/StatusBadge.vue";
 
 const SPORTS_TYPES = ["BADMINTON", "TABLE_TENNIS", "TENNIS"];
@@ -82,13 +82,6 @@ async function cancel() {
 function formatDateTime(iso: string | null): string {
   if (!iso) return "—";
   return `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
-}
-
-function cancelReasonLabel(reason: string | null): string {
-  if (reason === "USER_CANCEL") return "本人取消";
-  if (reason === "NO_SHOW") return "未到超时";
-  if (reason === "RESOURCE_DISABLED") return "资源停用";
-  return reason ?? "—";
 }
 
 watch(
@@ -184,7 +177,7 @@ onBeforeUnmount(() => {
           </div>
           <div v-if="reservation.status === 'CANCELLED'" class="detail-item">
             <dt>取消原因</dt>
-            <dd>{{ cancelReasonLabel(reservation.cancelReason) }}</dd>
+            <dd>{{ cancelReasonLabel(reservation.cancelReason) ?? reservation.cancelReason ?? "—" }}</dd>
           </div>
           <div class="detail-item">
             <dt>创建时间</dt>
@@ -192,6 +185,35 @@ onBeforeUnmount(() => {
           </div>
         </dl>
       </div>
+
+      <section v-if="reservation.courseConflict" class="card panel" aria-label="课程冲突取消依据">
+        <h2>课程冲突取消依据</h2>
+        <dl class="detail-grid">
+          <div class="detail-item">
+            <dt>当时的资源</dt>
+            <dd>{{ reservation.courseConflict.resourceName }} · #{{ reservation.courseConflict.resourceId }}</dd>
+          </div>
+          <div class="detail-item">
+            <dt>原预约时段</dt>
+            <dd>{{ formatDateTime(reservation.courseConflict.reservationStartAt) }} – {{ formatDateTime(reservation.courseConflict.reservationEndAt) }}</dd>
+          </div>
+          <div class="detail-item">
+            <dt>课程时段</dt>
+            <dd>{{ formatDateTime(reservation.courseConflict.courseStartAt) }} – {{ formatDateTime(reservation.courseConflict.courseEndAt) }}</dd>
+          </div>
+          <div class="detail-item">
+            <dt>导入来源</dt>
+            <dd class="course-source">
+              {{ reservation.courseConflict.fileName }} · 第 {{ reservation.courseConflict.rowNumber }} 行 · 批次 #{{ reservation.courseConflict.batchId }}
+              <span v-if="reservation.courseConflict.expandedFrom"> · {{ reservation.courseConflict.expandedFrom }}</span>
+            </dd>
+          </div>
+          <div v-if="reservation.courseConflict.courseNote" class="detail-item">
+            <dt>课程说明</dt>
+            <dd class="course-source">{{ reservation.courseConflict.courseNote }}</dd>
+          </div>
+        </dl>
+      </section>
 
       <LibraryCardPanel
         v-if="reservation.resourceType === 'LIBRARY_SEAT'"
@@ -266,3 +288,9 @@ onBeforeUnmount(() => {
     <PlaceCodeDialog ref="placeCode" />
   </section>
 </template>
+
+<style scoped>
+.course-source {
+  overflow-wrap: anywhere;
+}
+</style>
