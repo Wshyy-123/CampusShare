@@ -1,0 +1,214 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from "vue";
+import { reservationsApi } from "../api/reservations";
+import { errorMessage } from "../api/http";
+import { useCampus } from "../composables/useCampus";
+import { authState } from "../stores/auth";
+import { formatDateTime } from "../utils/presentation";
+import StatusBadge from "../components/StatusBadge.vue";
+import type { AdminReservation } from "../types/api";
+
+const { state, isDemo } = useCampus();
+const location = ref("");
+const date = ref("");
+const status = ref("");
+const page = ref(1);
+const pageSize = 10;
+const total = ref(0);
+const loading = ref(false);
+const loadError = ref("");
+const rows = ref<AdminReservation[]>([]);
+
+const statusOptions = [
+  { value: "", label: "全部状态" },
+  { value: "RESERVED", label: "已预约" },
+  { value: "CHECKED_IN", label: "使用中" },
+  { value: "COMPLETED", label: "已完成" },
+  { value: "CANCELLED", label: "已取消" },
+];
+const totalPages = computed(() =>
+  Math.max(1, Math.ceil(total.value / pageSize)),
+);
+
+function demoRows(): AdminReservation[] {
+  return state.bookings
+    .filter((booking) => {
+      const space = state.resources.find(
+        (item) => item.id === booking.resourceId,
+      );
+      return (
+        (!location.value || space?.location.includes(location.value)) &&
+        (!date.value || booking.date.startsWith(date.value)) &&
+        (!status.value || booking.state === status.value)
+      );
+    })
+    .map((booking) => {
+      const space = state.resources.find(
+        (item) => item.id === booking.resourceId,
+      );
+      return {
+        reservationId: booking.id,
+        resourceId: booking.resourceId,
+        resourceName: space?.name ?? booking.resourceId,
+        resourceType: space?.resourceType ?? "",
+        location: space?.location ?? "",
+        unitLabel: space?.code ?? "",
+        userAccount: authState.user?.account ?? "",
+        userDisplayName: authState.user?.displayName ?? "",
+        startTime: booking.startTime ?? `${booking.date}T00:00:00+08:00`,
+        endTime: booking.endTime ?? `${booking.date}T23:59:59+08:00`,
+        status: booking.state as AdminReservation["status"],
+        createdAt: booking.startTime ?? `${booking.date}T00:00:00+08:00`,
+      };
+    });
+}
+
+let sequence = 0;
+async function refresh() {
+  if (isDemo) {
+    const all = demoRows();
+    total.value = all.length;
+    rows.value = all.slice((page.value - 1) * pageSize, page.value * pageSize);
+    return;
+  }
+  const version = ++sequence;
+  loading.value = true;
+  loadError.value = "";
+  try {
+    const data = await reservationsApi.adminList({
+      location: location.value || undefined,
+      date: date.value || undefined,
+      status: status.value || undefined,
+      page: page.value,
+      size: pageSize,
+    });
+    if (version !== sequence) return;
+    rows.value = data.items;
+    total.value = data.total;
+  } catch (error) {
+    if (version !== sequence) return;
+    rows.value = [];
+    total.value = 0;
+    loadError.value = errorMessage(error);
+  } finally {
+    if (version === sequence) loading.value = false;
+  }
+}
+
+function applyFilters() {
+  page.value = 1;
+  void refresh();
+}
+function resetFilters() {
+  location.value = "";
+  date.value = "";
+  status.value = "";
+  applyFilters();
+}
+function goPage(next: number) {
+  page.value = Math.min(Math.max(1, next), totalPages.value);
+}
+
+watch(page, refresh);
+onMounted(refresh);
+</script>
+
+<template>
+  <section class="page-intro">
+    <span class="eyebrow">ADMIN / 预约查询</span>
+    <h1>预约总览<span class="heading-note">管理员历史与实时预约。</span></h1>
+    <p>按地点、日期与状态筛选全校预约，用于核对与统计。</p>
+  </section>
+
+  <div class="panel">
+    <div class="form-columns">
+      <label class="form-field"
+        >地点<input
+          v-model="location"
+          class="input"
+          placeholder="例如：图书馆 / 体育馆"
+          @keyup.enter="applyFilters"
+      /></label>
+      <label class="form-field"
+        >日期<input v-model="date" class="input" type="date"
+      /></label>
+      <label class="form-field"
+        >状态<select v-model="status" class="input">
+          <option
+            v-for="item in statusOptions"
+            :key="item.value"
+            :value="item.value"
+          >
+            {{ item.label }}
+          </option>
+        </select></label
+      >
+    </div>
+    <div class="inline-actions">
+      <button class="button" :disabled="loading" @click="applyFilters">
+        查询
+      </button>
+      <button class="button secondary" :disabled="loading" @click="resetFilters">
+        重置
+      </button>
+      <span class="count-pill">{{ total }} 条记录</span>
+    </div>
+    <p v-if="loadError" class="error-message">{{ loadError }}</p>
+  </div>
+
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>预约编号</th>
+          <th>资源 / 地点</th>
+          <th>使用人</th>
+          <th>时段</th>
+          <th>状态</th>
+          <th>创建时间</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="row in rows" :key="row.reservationId">
+          <td>#{{ row.reservationId }}</td>
+          <td>
+            <strong>{{ row.resourceName }}</strong>
+            <small>{{ row.location }} · {{ row.unitLabel }}</small>
+          </td>
+          <td>
+            {{ row.userDisplayName || row.userAccount }}
+            <small>{{ row.userAccount }}</small>
+          </td>
+          <td>
+            {{ formatDateTime(row.startTime) }} —
+            {{ formatDateTime(row.endTime) }}
+          </td>
+          <td>
+            <StatusBadge
+              :status="row.status"
+              :resource-type="row.resourceType"
+            />
+          </td>
+          <td>{{ formatDateTime(row.createdAt) }}</td>
+        </tr>
+        <tr v-if="!rows.length && !loading">
+          <td colspan="6">当前筛选没有预约记录。</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="pagination">
+    <button class="button secondary" :disabled="page <= 1" @click="goPage(page - 1)">
+      上一页
+    </button>
+    <span>第 {{ page }} / {{ totalPages }} 页</span>
+    <button
+      class="button secondary"
+      :disabled="page >= totalPages"
+      @click="goPage(page + 1)"
+    >
+      下一页
+    </button>
+  </div>
+</template>

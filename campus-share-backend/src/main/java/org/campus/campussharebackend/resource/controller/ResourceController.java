@@ -25,8 +25,11 @@ public class ResourceController {
 
     @GetMapping
     public ApiResponse<List<ResourceVO>> list(@RequestParam(required = false) String type,
-                                              @RequestParam(required = false) String location) {
-        return ApiResponse.ok("OK", resourceService.list(type, location));
+                                              @RequestParam(required = false) String location,
+                                              @RequestParam(required = false) String building,
+                                              @RequestParam(required = false) String area,
+                                              @RequestParam(required = false) Integer floor) {
+        return ApiResponse.ok("OK", resourceService.list(type, location, building, area, floor));
     }
 
     @GetMapping("/{resourceId}")

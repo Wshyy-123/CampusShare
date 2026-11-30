@@ -26,7 +26,7 @@ const router = createRouter({
     {
       path: "/resources/:id/reserve",
       component: () => import("../views/ReservationCreateView.vue"),
-      meta: { title: "预约资源" },
+      meta: { title: "预约资源", roles: ["STUDENT", "TEACHER"] },
     },
     {
       path: "/bookings/:id",
@@ -71,7 +71,7 @@ router.beforeEach(async (to) => {
     Array.isArray(to.meta.roles) &&
     !to.meta.roles.includes(authState.user.role)
   ) {
-    notify("当前账号没有访问该管理页面的权限。");
+    notify("当前账号无权访问该页面。");
     return "/resources";
   }
   await campus.initialize();

@@ -1,0 +1,262 @@
+openapi: 3.1.0
+info:
+  title: 校享 CampusShare 课表数据交换接口
+  version: 1.0.0
+  description: |
+    XIA-40 教务课表数据交换。外部教务系统通过 API Key 调用，将课程写入对应教室/资源的教学占用。
+    - 认证：请求头 `X-API-Key`，缺失或错误返回 401 `INVALID_API_KEY`。
+    - 幂等：`batchId` 为幂等键。相同批次和相同内容重复提交返回 `duplicate=true` 且不重复写入；
+      相同 `batchId` 但内容不同返回 409 `IDEMPOTENCY_CONFLICT`。
+    - 写入：每条课程复用课表管理的资源锁、时间校验与冲突判断；整批事务，任一条失败全部回滚。
+    - 重试：网络超时或 5xx 时使用同一 `batchId` 重试；4xx 需修正请求后再提交。
+servers:
+  - url: http://localhost:8080/api/v1
+    description: 本地开发环境
+tags:
+  - name: Integration
+    description: 外部系统数据交换
+paths:
+  /integration/schedules:
+    post:
+      tags: [Integration]
+      summary: 批量写入课表教学占用
+      operationId: exchangeSchedules
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: X-API-Key
+          in: header
+          required: true
+          schema:
+            type: string
+          description: 数据交换 API Key，服务端通过 `campusshare.integration.api-key` 配置。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleExchangeRequest'
+            examples:
+              valid:
+                summary: 合法批次
+                value:
+                  batchId: "jwc-2026-11-28-001"
+                  source: "教务系统"
+                  courses:
+                    - unitLabel: "CLS-A101"
+                      location: "一号教学楼·东区"
+                      date: "2026-12-01"
+                      startTime: "09:00"
+                      endTime: "10:40"
+                      courseName: "高等数学"
+                      teacher: "王老师"
+                      className: "计科2401"
+      responses:
+        '200':
+          description: 写入成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ScheduleExchangeResult'
+              examples:
+                created:
+                  summary: 首次写入
+                  value:
+                    code: "OK"
+                    message: "OK"
+                    data:
+                      batchId: "jwc-2026-11-28-001"
+                      acceptedCount: 1
+                      duplicate: false
+                      scheduleIds: ["501"]
+                      message: "课表写入成功"
+                    requestId: "req-001"
+                replay:
+                  summary: 幂等重放
+                  value:
+                    code: "OK"
+                    message: "OK"
+                    data:
+                      batchId: "jwc-2026-11-28-001"
+                      acceptedCount: 1
+                      duplicate: true
+                      scheduleIds: []
+                      message: "批次已处理，本次未重复写入"
+                    requestId: "req-002"
+        '400':
+          description: 参数或字段错误（`INVALID_ARGUMENT` / `RESOURCE_NOT_FOUND`）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                missingUnitLabel:
+                  value:
+                    code: "INVALID_ARGUMENT"
+                    message: "courses[0].unitLabel 教室编号必填"
+                    requestId: "req-003"
+                badDate:
+                  value:
+                    code: "INVALID_ARGUMENT"
+                    message: "courses[0].date 日期格式必须为 yyyy-MM-dd"
+                    requestId: "req-004"
+                badRange:
+                  value:
+                    code: "INVALID_ARGUMENT"
+                    message: "courses[0].endTime 时间区间不合法，必须晚于 startTime"
+                    requestId: "req-005"
+                resourceMissing:
+                  value:
+                    code: "RESOURCE_NOT_FOUND"
+                    message: "courses[0].unitLabel 未找到可用教室: CLS-X999"
+                    requestId: "req-006"
+        '401':
+          description: API Key 缺失或错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: "INVALID_API_KEY"
+                message: "API Key 缺失或错误"
+                requestId: "req-007"
+        '409':
+          description: 冲突（`SCHEDULE_CONFLICT` / `RESOURCE_AMBIGUOUS` / `IDEMPOTENCY_CONFLICT`）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                scheduleConflict:
+                  value:
+                    code: "SCHEDULE_CONFLICT"
+                    message: "该时段与已有教学占用重叠"
+                    requestId: "req-008"
+                ambiguous:
+                  value:
+                    code: "RESOURCE_AMBIGUOUS"
+                    message: "courses[0].unitLabel 匹配到多个教室，请补充 location"
+                    requestId: "req-009"
+                idempotency:
+                  value:
+                    code: "IDEMPOTENCY_CONFLICT"
+                    message: "batchId 已用于不同内容，请更换批次号"
+                    requestId: "req-010"
+        '500':
+          description: 服务端异常
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+  schemas:
+    ScheduleExchangeRequest:
+      type: object
+      required: [batchId, courses]
+      properties:
+        batchId:
+          type: string
+          maxLength: 64
+          description: 幂等键，由调用方生成并在重试时保持不变。
+          example: "jwc-2026-11-28-001"
+        source:
+          type: string
+          description: 来源系统标识，仅用于说明。
+          example: "教务系统"
+        courses:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Course'
+    Course:
+      type: object
+      required: [unitLabel, date, startTime, endTime, courseName, teacher]
+      properties:
+        unitLabel:
+          type: string
+          maxLength: 50
+          description: 教室/资源编号，对应资源管理中的“单位编号”。
+          example: "CLS-A101"
+        location:
+          type: string
+          description: 地点关键字，用于编号重复时消歧。
+          example: "一号教学楼·东区"
+        date:
+          type: string
+          format: date
+          example: "2026-12-01"
+        startTime:
+          type: string
+          pattern: '^([01]\d|2[0-3]):[0-5]\d$'
+          example: "09:00"
+        endTime:
+          type: string
+          pattern: '^([01]\d|2[0-3]):[0-5]\d$'
+          example: "10:40"
+        courseName:
+          type: string
+          example: "高等数学"
+        teacher:
+          type: string
+          example: "王老师"
+        className:
+          type: string
+          example: "计科2401"
+    ScheduleExchangeResult:
+      type: object
+      properties:
+        batchId:
+          type: string
+        acceptedCount:
+          type: integer
+          description: 本批次已接受（或此前已处理）的课程数。
+        duplicate:
+          type: boolean
+          description: true 表示该批次已处理过，本次未重复写入。
+        scheduleIds:
+          type: array
+          items:
+            type: string
+        message:
+          type: string
+    ApiResponse:
+      type: object
+      properties:
+        code:
+          type: string
+          example: "OK"
+        message:
+          type: string
+        data:
+          type: object
+        requestId:
+          type: string
+    ErrorResponse:
+      type: object
+      properties:
+        code:
+          type: string
+          enum:
+            - INVALID_API_KEY
+            - INVALID_ARGUMENT
+            - RESOURCE_NOT_FOUND
+            - RESOURCE_AMBIGUOUS
+            - SCHEDULE_CONFLICT
+            - IDEMPOTENCY_CONFLICT
+            - INTERNAL_ERROR
+        message:
+          type: string
+        data:
+          nullable: true
+        requestId:
+          type: string

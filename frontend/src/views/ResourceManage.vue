@@ -23,6 +23,9 @@ const form = reactive<ResourceDraft>({
   resourceType: "LIBRARY_SEAT",
   unitLabel: "",
   enabled: true,
+  building: "",
+  area: "",
+  floor: null,
 });
 const resourceTypes = [
   { value: "LIBRARY_SEAT", label: "图书馆座位" },
@@ -78,6 +81,9 @@ function openCreate() {
     resourceType: "LIBRARY_SEAT",
     unitLabel: "",
     enabled: true,
+    building: "",
+    area: "",
+    floor: null,
   });
   formError.value = "";
   dialog.value?.showModal();
@@ -90,6 +96,9 @@ function openEdit(item: ManagedResource) {
     resourceType: item.resourceType,
     unitLabel: item.unitLabel,
     enabled: item.enabled,
+    building: item.building ?? "",
+    area: item.area ?? "",
+    floor: item.floor ?? null,
   });
   formError.value = "";
   dialog.value?.showModal();
@@ -109,6 +118,14 @@ async function submit() {
       resourceType: form.resourceType,
       unitLabel: form.unitLabel.trim(),
       enabled: form.enabled,
+      building: form.building?.trim() || undefined,
+      area: form.area?.trim() || undefined,
+      floor:
+        form.floor === null ||
+        form.floor === undefined ||
+        Number.isNaN(Number(form.floor))
+          ? null
+          : Number(form.floor),
     });
     if (!saved) {
       formError.value = state.error || "保存未成功，请查看错误提示后重试。";
@@ -298,6 +315,30 @@ onMounted(refresh);
             maxlength="50"
             placeholder="例如：A-03"
             required
+        /></label>
+      </div>
+      <div class="form-columns">
+        <label class="form-field"
+          >教学楼 / 场馆<input
+            v-model="form.building"
+            class="input"
+            maxlength="50"
+            placeholder="例如：一号教学楼"
+        /></label>
+        <label class="form-field"
+          >区域<input
+            v-model="form.area"
+            class="input"
+            maxlength="50"
+            placeholder="例如：东区 / 靠窗"
+        /></label>
+        <label class="form-field"
+          >楼层<input
+            v-model.number="form.floor"
+            class="input"
+            type="number"
+            min="1"
+            placeholder="例如：2"
         /></label>
       </div>
       <div class="form-field">

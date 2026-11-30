@@ -9,11 +9,11 @@
 
     <!-- Locking reads see writes committed while waiting for the catalog guard, even under MySQL RR. -->
     <select id="lockIdentityCandidates" resultType="org.campus.campussharebackend.resource.entity.ResourceRecord">
-        SELECT id, name, location, resource_type, unit_label, enabled FROM resource ORDER BY id FOR UPDATE
+        SELECT id, name, location, resource_type, unit_label, enabled, building, area, floor FROM resource ORDER BY id FOR UPDATE
     </select>
 
     <select id="list" resultType="org.campus.campussharebackend.resource.entity.ResourceRecord">
-        SELECT id, name, location, resource_type, unit_label, enabled
+        SELECT id, name, location, resource_type, unit_label, enabled, building, area, floor
         FROM resource
         WHERE enabled = TRUE
         <if test="resourceType != null and resourceType != ''">
@@ -22,15 +22,35 @@
         <if test="location != null and location != ''">
             AND location LIKE CONCAT('%', #{location}, '%')
         </if>
-        ORDER BY resource_type, name, id
+        <if test="building != null and building != ''">
+            AND building = #{building}
+        </if>
+        <if test="area != null and area != ''">
+            AND area = #{area}
+        </if>
+        <if test="floor != null">
+            AND floor = #{floor}
+        </if>
+        ORDER BY resource_type, (floor IS NULL), floor ASC, name, id
+    </select>
+
+    <select id="findByUnitLabel" resultType="org.campus.campussharebackend.resource.entity.ResourceRecord">
+        SELECT id, name, location, resource_type, unit_label, enabled, building, area, floor
+        FROM resource
+        WHERE unit_label = #{unitLabel}
+          AND enabled = TRUE
+        <if test="location != null and location != ''">
+            AND location LIKE CONCAT('%', #{location}, '%')
+        </if>
+        ORDER BY id
     </select>
 
     <select id="lockById" resultType="org.campus.campussharebackend.resource.entity.ResourceRecord">
-        SELECT id, name, location, resource_type, unit_label, enabled FROM resource WHERE id = #{id} FOR UPDATE
+        SELECT id, name, location, resource_type, unit_label, enabled, building, area, floor FROM resource WHERE id = #{id} FOR UPDATE
     </select>
 
     <select id="findById" resultType="org.campus.campussharebackend.resource.entity.ResourceRecord">
-        SELECT id, name, location, resource_type, unit_label, enabled
+        SELECT id, name, location, resource_type, unit_label, enabled, building, area, floor
         FROM resource
         WHERE id = #{id}
     </select>
@@ -94,7 +114,7 @@
     </sql>
 
     <select id="listAll" resultType="org.campus.campussharebackend.resource.entity.ResourceRecord">
-        SELECT id, name, location, resource_type, unit_label, enabled
+        SELECT id, name, location, resource_type, unit_label, enabled, building, area, floor
         FROM resource
         <include refid="adminFilter"/>
         ORDER BY id
@@ -108,8 +128,8 @@
     </select>
 
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO resource (name, location, resource_type, unit_label, enabled)
-        VALUES (#{name}, #{location}, #{resourceType}, #{unitLabel}, #{enabled})
+        INSERT INTO resource (name, location, resource_type, unit_label, enabled, building, area, floor)
+        VALUES (#{name}, #{location}, #{resourceType}, #{unitLabel}, #{enabled}, #{building}, #{area}, #{floor})
     </insert>
 
     <update id="update">
@@ -118,7 +138,10 @@
             location = #{location},
             resource_type = #{resourceType},
             unit_label = #{unitLabel},
-            enabled = #{enabled}
+            enabled = #{enabled},
+            building = #{building},
+            area = #{area},
+            floor = #{floor}
         WHERE id = #{id}
     </update>
 

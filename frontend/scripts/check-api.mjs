@@ -406,6 +406,7 @@ try {
   assert.ok(!html.includes("前端交互演示"));
   assert.ok(!html.includes('href="/admin/schedules"'));
   assert.ok(!html.includes('href="/admin/resources"'));
+  assert.ok(!html.includes('href="/admin/reservations"'));
   offlineLogout = true;
   await assert.rejects(auth.logout());
   assert.ok(auth.authState.user);

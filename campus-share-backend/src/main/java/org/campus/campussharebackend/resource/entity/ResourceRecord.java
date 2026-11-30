@@ -8,6 +8,9 @@ public class ResourceRecord {
     private String resourceType;
     private String unitLabel;
     private boolean enabled;
+    private String building;
+    private String area;
+    private Integer floor;
 
     public long getId() {
         return id;
@@ -55,5 +58,29 @@ public class ResourceRecord {
 
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
+    }
+
+    public String getBuilding() {
+        return building;
+    }
+
+    public void setBuilding(String building) {
+        this.building = building;
+    }
+
+    public String getArea() {
+        return area;
+    }
+
+    public void setArea(String area) {
+        this.area = area;
+    }
+
+    public Integer getFloor() {
+        return floor;
+    }
+
+    public void setFloor(Integer floor) {
+        this.floor = floor;
     }
 }
