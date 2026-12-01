@@ -16,7 +16,7 @@ from prepare_legacy import render
 
 ROOT = Path(__file__).resolve().parents[2]
 EXPORTS = ROOT / "campus-share-backend/docs/datebase/mysql57"
-TABLES = {"app_user", "resource", "resource_opening", "resource_block", "reservation", "reservation_event", "violation_record", "resource_schedule_event", "resource_catalog_guard"}
+TABLES = {"app_user", "resource", "resource_opening", "resource_block", "reservation", "reservation_event", "violation_record", "resource_schedule_event", "resource_catalog_guard", "schedule_exchange_batch"}
 
 
 def main():
@@ -71,7 +71,7 @@ def main():
                 data = "002_demo_data.sql" if mode == "fresh" else "snapshot_2026-11-17.sql"
                 sql((EXPORTS / data).read_text(encoding="utf-8"), database)
             assert set(sql("SHOW TABLES", database).splitlines()) == TABLES
-            assert sql(f"SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='{database}' AND ENGINE='InnoDB'") == "9"
+            assert sql(f"SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='{database}' AND ENGINE='InnoDB'") == "10"
             assert sql("SELECT COUNT(*) FROM resource_catalog_guard WHERE id=1", database) == "1"
             report["databases"][mode] = {"rowCounts": counts(database)}
             foreign_keys = sql("SELECT TABLE_NAME,COLUMN_NAME,REFERENCED_TABLE_NAME,REFERENCED_COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE "
@@ -93,7 +93,7 @@ def main():
                 assert sql("SELECT COUNT(DISTINCT DATE(start_at)) FROM resource_opening", database) == "7"
                 assert sql("SELECT COUNT(*) FROM app_user WHERE account IN ('student01','student02','teacher01','admin01')", database) == "4"
         assert columns(created[0]) == columns(created[2]), "Fresh final schema differs from migrated historical schema"
-        report["checks"] = ["LF checksums", "fresh import", "full snapshot row counts", "all tables InnoDB", "foreign-key integrity", "clean demo identity uniqueness", "7 classrooms and rolling 7-day schedules", "no stale bookings in fresh mode", "001-008 legacy compatibility", "final schema matches historical migrations"]
+        report["checks"] = ["LF checksums", "fresh import", "full snapshot row counts", "all tables InnoDB", "foreign-key integrity", "clean demo identity uniqueness", "7 classrooms and rolling 7-day schedules", "no stale bookings in fresh mode", "001-010 legacy compatibility", "final schema matches historical migrations"]
         report["status"] = "passed"
     finally:
         # Only names registered immediately after this run created them can be removed.
