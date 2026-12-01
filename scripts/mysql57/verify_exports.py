@@ -93,7 +93,7 @@ def main():
                 assert sql("SELECT COUNT(DISTINCT DATE(start_at)) FROM resource_opening", database) == "7"
                 assert sql("SELECT COUNT(*) FROM app_user WHERE account IN ('student01','student02','teacher01','admin01')", database) == "4"
         assert columns(created[0]) == columns(created[2]), "Fresh final schema differs from migrated historical schema"
-        report["checks"] = ["LF checksums", "fresh import", "full snapshot row counts", "all tables InnoDB", "foreign-key integrity", "clean demo identity uniqueness", "7 classrooms and rolling 7-day schedules", "no stale bookings in fresh mode", "001-010 legacy compatibility", "final schema matches historical migrations"]
+        report["checks"] = ["LF checksums", "fresh import", "full snapshot row counts", "all tables InnoDB", "foreign-key integrity", "clean demo identity uniqueness", "7 classrooms and rolling 7-day schedules", "no stale bookings in fresh mode", "001-008 + 011-012 legacy compatibility", "final schema matches historical migrations"]
         report["status"] = "passed"
     finally:
         # Only names registered immediately after this run created them can be removed.

@@ -1,4 +1,4 @@
--- 010：课表数据交换批次幂等表（XIA-40）。
+-- 012：课表数据交换批次幂等表（XIA-40）。
 USE campusshare;
 
 CREATE TABLE IF NOT EXISTS schedule_exchange_batch (

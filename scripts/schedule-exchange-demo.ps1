@@ -1,6 +1,6 @@
 ﻿<#
 XIA-40 课表数据交换模拟调用。
-前置：后端已在 http://localhost:8080 运行，且已执行 009/010 迁移。
+前置：后端已在 http://localhost:8080 运行，且已执行 011/012 迁移。
 输出：docs/verification/XIA-40-simulation.md 与 .json
 #>
 param(

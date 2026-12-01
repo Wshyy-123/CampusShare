@@ -1,5 +1,5 @@
 -- MySQL 5.7.26 / InnoDB / utf8mb4. Import into a NEW EMPTY database.
--- Final schema equivalent to historical migrations 001-010. No database is selected here.
+-- Final schema equivalent to historical migrations 001-008 and 011-012. No database is selected here.
 SET NAMES utf8mb4;
 SET time_zone='+08:00';
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;

@@ -34,7 +34,7 @@
     "datePolicy": "relative to import day; 7 days of administrative schedules; booking today only"
   },
   "sha256Lf": {
-    "001_schema.sql": "a3a6a98cb7278fc2791957405402a1854af4ef066026c27ba7e90dfed15c5d0d",
+    "001_schema.sql": "988c1e203cc8876558c6439201ad64aae7011608a0359ca6a5db73c1e9bf0bf9",
     "002_demo_data.sql": "5981638265a0906b328625b5c1ec7556ce53dd99225f737f2b66def859100502",
     "snapshot_2026-11-17.sql": "53e4638f96d7ff8a922e3a0ce0157e48e859495d41f2ed238ee2926b0c2c04b7"
   }

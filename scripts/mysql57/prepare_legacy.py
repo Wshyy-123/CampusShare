@@ -1,4 +1,4 @@
-"""Render historical 001-010 migrations for a fresh MySQL 5.7 database.
+"""Render historical 001-008 and 011-012 migrations for a fresh MySQL 5.7 database.
 
 Original migrations remain unchanged. New installations should use the final
 schema and demo/snapshot files under campus-share-backend/docs/datebase/mysql57.
