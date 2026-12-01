@@ -11,6 +11,7 @@
     "resource_catalog_guard": 1,
     "resource_opening": 99,
     "resource_schedule_event": 141,
+    "schedule_exchange_batch": 0,
     "violation_record": 6
   },
   "cleanDemo": {
@@ -35,6 +36,6 @@
   "sha256Lf": {
     "001_schema.sql": "a3a6a98cb7278fc2791957405402a1854af4ef066026c27ba7e90dfed15c5d0d",
     "002_demo_data.sql": "5981638265a0906b328625b5c1ec7556ce53dd99225f737f2b66def859100502",
-    "snapshot_2026-11-17.sql": "eed5b5f845ef5a2d202f2b5f53018cdea86dba5d2f4b8fab5374aea94366f8f7"
+    "snapshot_2026-11-17.sql": "53e4638f96d7ff8a922e3a0ce0157e48e859495d41f2ed238ee2926b0c2c04b7"
   }
 }
