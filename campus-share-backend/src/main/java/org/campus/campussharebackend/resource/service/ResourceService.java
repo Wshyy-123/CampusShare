@@ -44,8 +44,10 @@ public class ResourceService {
     }
 
     @Transactional(readOnly = true)
-    public List<ResourceVO> list(String resourceType, String location) {
-        return resourceMapper.list(resourceType, location).stream().map(ResourceVO::from).toList();
+    public List<ResourceVO> list(String resourceType, String location,
+                                 String building, String area, Integer floor) {
+        return resourceMapper.list(resourceType, location, blankToNull(building), blankToNull(area), floor)
+                .stream().map(ResourceVO::from).toList();
     }
 
     @Transactional(readOnly = true)
@@ -149,6 +151,9 @@ public class ResourceService {
         record.setResourceType(request.resourceType());
         record.setUnitLabel(request.unitLabel().trim());
         record.setEnabled(request.enabled());
+        record.setBuilding(blankToNull(request.building()));
+        record.setArea(blankToNull(request.area()));
+        record.setFloor(request.floor());
         return record;
     }
 

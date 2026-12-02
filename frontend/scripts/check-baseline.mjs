@@ -226,6 +226,7 @@ try {
     "/bookings": ["本地演示预约", "12:00"],
     "/admin/schedules": ["占用时段管理", "模拟教务课表"],
     "/admin/resources": ["资源管理", "新增资源"],
+    "/admin/reservations": ["预约总览", "按地点、日期与状态筛选"],
   };
   for (const page of navigationPages) {
     const router = createRouter({

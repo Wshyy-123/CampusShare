@@ -305,6 +305,30 @@ class ReservationCreateIntegrationTest extends BookingClockTestBase {
         assertThat(count("SELECT COUNT(*) FROM reservation")).isEqualTo(1);
     }
 
+    @Test
+    @WithMockUser(username = "admin01", roles = "RESOURCE_ADMIN")
+    void rejectsReservationCreatedByResourceAdmin() throws Exception {
+        LocalDateTime start = tomorrowAt(9, 0);
+        mockMvc.perform(post("/api/v1/reservations").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(101, start, start.plusHours(1), "admin-create-001")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        assertThat(count("SELECT COUNT(*) FROM reservation")).isZero();
+    }
+
+    @Test
+    @WithMockUser(username = "teacher01", roles = "TEACHER")
+    void teacherCanCreateSameDayReservation() throws Exception {
+        LocalDateTime start = tomorrowAt(11, 0);
+        mockMvc.perform(post("/api/v1/reservations").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(102, start, start.plusHours(1), "teacher-create-001")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.status").value("RESERVED"));
+        assertThat(count("SELECT COUNT(*) FROM reservation")).isEqualTo(1);
+    }
+
     private String attemptSameId(String account, long resourceId, LocalDateTime start, LocalDateTime end,
                                  String clientRequestId, CountDownLatch ready, CountDownLatch go) throws Exception {
         SecurityContext context = SecurityContextHolder.createEmptyContext();

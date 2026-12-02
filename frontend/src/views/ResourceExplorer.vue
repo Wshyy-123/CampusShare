@@ -14,6 +14,7 @@ import {
 import { useCampus } from "../composables/useCampus";
 import { useCurrentTime } from "../composables/useCurrentTime";
 import { hasStarted, isBookingDay } from "../utils/bookingTime";
+import { authState } from "../stores/auth";
 import type { Space, SpaceKind } from "../types/campus";
 
 const router = useRouter();
@@ -45,6 +46,89 @@ watch(today, (value) => {
   date.value = value;
 });
 const onlyAvailable = ref(false);
+const buildingFilter = ref("");
+const areaFilter = ref("");
+const floorFilter = ref("");
+const sportFilter = ref("");
+const viewMode = ref<"list" | "seatmap">("list");
+const isAdmin = computed(() => authState.user?.role === "RESOURCE_ADMIN");
+const sportLabels: Record<string, string> = {
+  BADMINTON: "羽毛球",
+  TABLE_TENNIS: "乒乓球",
+  TENNIS: "网球",
+};
+function unique(values: (string | undefined)[]) {
+  return [...new Set(values.filter((value): value is string => !!value))].sort(
+    (a, b) => a.localeCompare(b, "zh-Hans-CN"),
+  );
+}
+const categorySpaces = computed(() =>
+  spaces.value.filter(
+    (space) =>
+      selectedKind.value === "ALL" ||
+      space.kind === selectedKind.value ||
+      (selectedKind.value === "LIBRARY_SEAT" &&
+        space.kind === "DISCUSSION_ROOM"),
+  ),
+);
+const buildingOptions = computed(() =>
+  selectedKind.value === "CLASSROOM"
+    ? unique(categorySpaces.value.map((space) => space.building))
+    : [],
+);
+const areaOptions = computed(() =>
+  selectedKind.value === "CLASSROOM" ||
+  selectedKind.value === "LIBRARY_SEAT"
+    ? unique(categorySpaces.value.map((space) => space.area))
+    : [],
+);
+const floorOptions = computed(() =>
+  selectedKind.value === "LIBRARY_SEAT"
+    ? [...new Set(categorySpaces.value.map((space) => space.floor))]
+        .filter((floor): floor is number => typeof floor === "number")
+        .sort((a, b) => a - b)
+    : [],
+);
+const sportOptions = computed(() =>
+  selectedKind.value === "SPORTS"
+    ? unique(
+        categorySpaces.value
+          .map((space) => space.resourceType)
+          .filter((type): type is string => !!type && !!sportLabels[type]),
+      )
+    : [],
+);
+const hasSubFilters = computed(
+  () =>
+    !!buildingFilter.value ||
+    !!areaFilter.value ||
+    !!floorFilter.value ||
+    !!sportFilter.value,
+);
+function clearSubFilters() {
+  buildingFilter.value = "";
+  areaFilter.value = "";
+  floorFilter.value = "";
+  sportFilter.value = "";
+}
+watch(selectedKind, () => {
+  clearSubFilters();
+  viewMode.value = "list";
+});
+const showSeatMap = computed(
+  () => selectedKind.value === "LIBRARY_SEAT" && viewMode.value === "seatmap",
+);
+const seatMapGroups = computed(() => {
+  const groups = new Map<string, Space[]>();
+  for (const seat of filtered.value) {
+    if (seat.kind !== "LIBRARY_SEAT") continue;
+    const label = `${seat.floor ?? "未标注"} 层 · ${seat.area ?? "未分区"}`;
+    const current = groups.get(label) ?? [];
+    current.push(seat);
+    groups.set(label, current);
+  }
+  return [...groups.entries()].map(([label, seats]) => ({ label, seats }));
+});
 const selectedSpace = ref<Space | null>(null);
 const chosenHour = ref<number | null>(null);
 const placeCode = ref<InstanceType<typeof PlaceCodeDialog> | null>(null);
@@ -88,8 +172,8 @@ const availableCount = computed(
       slots(space.id, date.value).some((s) => s.available),
     ).length,
 );
-const filtered = computed(() =>
-  spaces.value.filter(
+const filtered = computed(() => {
+  const matched = spaces.value.filter(
     (space) =>
       (selectedKind.value === "ALL" ||
         space.kind === selectedKind.value ||
@@ -99,9 +183,24 @@ const filtered = computed(() =>
         .toLowerCase()
         .includes(keyword.value.trim().toLowerCase()) &&
       (!onlyAvailable.value ||
-        slots(space.id, date.value).some((s) => s.available)),
-  ),
-);
+        slots(space.id, date.value).some((s) => s.available)) &&
+      (!buildingFilter.value || space.building === buildingFilter.value) &&
+      (!areaFilter.value || space.area === areaFilter.value) &&
+      (!floorFilter.value || String(space.floor) === floorFilter.value) &&
+      (!sportFilter.value || space.resourceType === sportFilter.value),
+  );
+  if (
+    selectedKind.value === "CLASSROOM" ||
+    selectedKind.value === "LIBRARY_SEAT"
+  ) {
+    return [...matched].sort(
+      (a, b) =>
+        (a.floor ?? 9999) - (b.floor ?? 9999) ||
+        a.name.localeCompare(b.name, "zh-Hans-CN"),
+    );
+  }
+  return matched;
+});
 const selectedSlots = computed(() =>
   selectedSpace.value ? slots(selectedSpace.value.id, date.value) : [],
 );
@@ -143,7 +242,8 @@ async function openDetail(space: Space) {
   detailDialog.value?.showModal();
 }
 async function makeReservation() {
-  if (!selectedSpace.value || chosenHour.value === null) return;
+  if (isAdmin.value || !selectedSpace.value || chosenHour.value === null)
+    return;
   submitting.value = true;
   try {
     if (await reserve(selectedSpace.value.id, date.value, chosenHour.value)) {
@@ -291,6 +391,71 @@ function freeLabel(space: Space) {
       >
     </div>
     <div
+      v-if="
+        selectedKind === 'LIBRARY_SEAT' ||
+        buildingOptions.length ||
+        areaOptions.length ||
+        floorOptions.length ||
+        sportOptions.length ||
+        hasSubFilters
+      "
+      class="sub-filters panel"
+    >
+      <label v-if="buildingOptions.length"
+        >教学楼<select v-model="buildingFilter" class="input">
+          <option value="">全部教学楼</option>
+          <option v-for="item in buildingOptions" :key="item" :value="item">
+            {{ item }}
+          </option>
+        </select></label
+      >
+      <label v-if="areaOptions.length"
+        >区域<select v-model="areaFilter" class="input">
+          <option value="">全部区域</option>
+          <option v-for="item in areaOptions" :key="item" :value="item">
+            {{ item }}
+          </option>
+        </select></label
+      >
+      <label v-if="floorOptions.length"
+        >楼层<select v-model="floorFilter" class="input">
+          <option value="">全部楼层</option>
+          <option
+            v-for="item in floorOptions"
+            :key="item"
+            :value="String(item)"
+          >
+            {{ item }} 层
+          </option>
+        </select></label
+      >
+      <label v-if="sportOptions.length"
+        >运动类型<select v-model="sportFilter" class="input">
+          <option value="">全部类型</option>
+          <option v-for="item in sportOptions" :key="item" :value="item">
+            {{ sportLabels[item] ?? item }}
+          </option>
+        </select></label
+      >
+      <button class="button secondary" @click="clearSubFilters">
+        清除细筛
+      </button>
+      <div v-if="selectedKind === 'LIBRARY_SEAT'" class="view-switch">
+        <button
+          :class="{ active: viewMode === 'list' }"
+          @click="viewMode = 'list'"
+        >
+          列表
+        </button>
+        <button
+          :class="{ active: viewMode === 'seatmap' }"
+          @click="viewMode = 'seatmap'"
+        >
+          座位图
+        </button>
+      </div>
+    </div>
+    <div
       v-if="state.loading"
       class="resource-grid skeleton-grid"
       role="status"
@@ -299,6 +464,31 @@ function freeLabel(space: Space) {
       <div v-for="n in 4" :key="n" class="resource-skeleton">
         <div />
         <span /><span />
+      </div>
+    </div>
+    <div v-else-if="showSeatMap" class="seat-map panel">
+      <section
+        v-for="group in seatMapGroups"
+        :key="group.label"
+        class="seat-map-group"
+      >
+        <h3>{{ group.label }}（{{ group.seats.length }} 座）</h3>
+        <div class="seat-grid">
+          <button
+            v-for="seat in group.seats"
+            :key="seat.id"
+            class="seat-chip"
+            :class="{ disabled: seat.disabled }"
+            @click="openDetail(seat)"
+          >
+            <strong>{{ seat.code }}</strong
+            ><span>{{ seat.name }}</span>
+          </button>
+        </div>
+      </section>
+      <div v-if="!seatMapGroups.length" class="empty-state">
+        <h3>当前筛选没有座位</h3>
+        <p>调整楼层或区域后重试。</p>
       </div>
     </div>
     <div v-else-if="filtered.length" class="resource-grid">
@@ -339,7 +529,8 @@ function freeLabel(space: Space) {
             <span class="status-dot" :class="{ amber: space.disabled }" />
           </div>
           <p class="resource-location">
-            <AppIcon name="location" :size="14" />{{ space.location }}
+            <AppIcon name="location" :size="14" />{{ space.location
+            }}<span class="unit-label">编号 {{ space.code }}</span>
           </p>
           <div class="resource-tags">
             <span v-for="tag in space.tags" :key="tag">{{ tag }}</span>
@@ -492,7 +683,7 @@ function freeLabel(space: Space) {
       </p>
       <p v-else class="inline-note">该资源当天暂无可约时段。</p>
       <RouterLink
-        v-if="!isDemo && !selectedSpace.disabled"
+        v-if="!isDemo && !selectedSpace.disabled && !isAdmin"
         class="button secondary"
         :to="`/resources/${selectedSpace.id}/reserve`"
         @click="detailDialog?.close()"
@@ -500,7 +691,9 @@ function freeLabel(space: Space) {
       /></RouterLink>
       <button
         v-if="
-          selectedSpace.kind === 'SPORTS' || selectedSpace.kind === 'CLASSROOM'
+          !isAdmin &&
+          (selectedSpace.kind === 'SPORTS' ||
+            selectedSpace.kind === 'CLASSROOM')
         "
         class="button secondary"
         :disabled="isDemo"
@@ -515,28 +708,33 @@ function freeLabel(space: Space) {
       >
         查看地点二维码
       </button>
-      <h3 class="slot-heading">
-        选择一个快捷时段
-        <small>{{
-          isDemo
-            ? "按 1 小时展示，仅用于交互演示"
-            : "快捷预约 1 小时；也可使用完整预约表单"
-        }}</small>
-      </h3>
-      <div class="slot-grid">
-        <button
-          v-for="slot in selectedSlots"
-          :key="slot.start"
-          :disabled="!slot.available"
-          :aria-pressed="chosenHour === slot.start"
-          :class="{ chosen: chosenHour === slot.start }"
-          @click="chosenHour = slot.start"
-        >
-          <strong
-            >{{ formatHour(slot.start) }}—{{ formatHour(slot.end) }}</strong
-          ><span>{{ slot.reason }}</span>
-        </button>
-      </div>
+      <p v-if="isAdmin" class="inline-note">
+        管理员账号仅可维护资源与课表，不能创建预约。
+      </p>
+      <template v-if="!isAdmin">
+        <h3 class="slot-heading">
+          选择一个快捷时段
+          <small>{{
+            isDemo
+              ? "按 1 小时展示，仅用于交互演示"
+              : "快捷预约 1 小时；也可使用完整预约表单"
+          }}</small>
+        </h3>
+        <div class="slot-grid">
+          <button
+            v-for="slot in selectedSlots"
+            :key="slot.start"
+            :disabled="!slot.available"
+            :aria-pressed="chosenHour === slot.start"
+            :class="{ chosen: chosenHour === slot.start }"
+            @click="chosenHour = slot.start"
+          >
+            <strong
+              >{{ formatHour(slot.start) }}—{{ formatHour(slot.end) }}</strong
+            ><span>{{ slot.reason }}</span>
+          </button>
+        </div>
+      </template>
       <div class="rule-box">
         <AppIcon name="shield" :size="18" />
         <div>
@@ -546,7 +744,7 @@ function freeLabel(space: Space) {
           </p>
         </div>
       </div>
-      <div class="modal-actions">
+      <div v-if="!isAdmin" class="modal-actions">
         <span class="muted">{{
           isDemo
             ? "仅创建本地演示记录，不向后端提交。"
@@ -565,3 +763,77 @@ function freeLabel(space: Space) {
   </dialog>
   <PlaceCodeDialog ref="placeCode" />
 </template>
+
+<style scoped>
+.sub-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+  padding: 0.9rem 1rem;
+  margin-bottom: 1rem;
+}
+.sub-filters label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+  color: var(--muted, #667085);
+}
+.sub-filters .input {
+  min-width: 9rem;
+}
+.view-switch {
+  display: inline-flex;
+  border: 1px solid var(--line, #d0d5dd);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-left: auto;
+}
+.view-switch button {
+  border: 0;
+  background: transparent;
+  padding: 0.4rem 0.9rem;
+  cursor: pointer;
+}
+.view-switch button.active {
+  background: var(--accent, #2563eb);
+  color: #fff;
+}
+.unit-label {
+  margin-left: 0.6rem;
+  color: var(--muted, #667085);
+  font-size: 0.78rem;
+}
+.seat-map {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem;
+}
+.seat-map-group h3 {
+  margin: 0 0 0.6rem;
+  font-size: 0.95rem;
+}
+.seat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 0.6rem;
+}
+.seat-chip {
+  display: grid;
+  gap: 0.2rem;
+  text-align: left;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--line, #d0d5dd);
+  border-radius: 0.6rem;
+  background: #fff;
+  cursor: pointer;
+}
+.seat-chip span {
+  color: var(--muted, #667085);
+  font-size: 0.75rem;
+}
+.seat-chip.disabled {
+  opacity: 0.55;
+}
+</style>
+

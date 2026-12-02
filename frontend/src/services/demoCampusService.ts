@@ -155,6 +155,9 @@ export function createDemoCampusService(
       resourceType: space.resourceType ?? demoTypes[space.kind],
       unitLabel: space.code,
       enabled: !space.disabled,
+      building: space.building,
+      area: space.area,
+      floor: space.floor,
     })),
   );
 
@@ -204,6 +207,9 @@ export function createDemoCampusService(
         kind: kindOf(created.resourceType),
         resourceType: created.resourceType,
         location: created.location,
+        building: created.building,
+        area: created.area,
+        floor: created.floor ?? undefined,
         tags: [],
         open: 8,
         close: 22,
@@ -219,6 +225,9 @@ export function createDemoCampusService(
       Object.assign(space, {
         name: draft.name,
         location: draft.location,
+        building: draft.building,
+        area: draft.area,
+        floor: draft.floor ?? undefined,
         code: draft.unitLabel,
         kind: kindOf(draft.resourceType),
         resourceType: draft.resourceType,

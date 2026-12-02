@@ -119,11 +119,12 @@ class BookingTimeAndDiscussionIntegrationTest extends IntegrationTestBase {
     }
 
     @Test @WithMockUser(username = "admin01", roles = "RESOURCE_ADMIN")
-    void adminCanCancelOwnRoomBooking() throws Exception {
-        var result=create(now.plusHours(1), now.plusHours(2), "admin-room").andExpect(status().isCreated()).andReturn();
-        String id=objectMapper.readTree(result.getResponse().getContentAsString()).path("data").path("reservationId").asText();
-        mockMvc.perform(post("/api/v1/reservations/"+id+"/cancel").with(csrf()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("CANCELLED"));
+    void adminCannotCreateRoomBooking() throws Exception {
+        // XIA-48 起管理员统一禁止创建预约，覆盖原讨论室本人预约的例外规则。
+        create(now.plusHours(1), now.plusHours(2), "admin-room")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        assertThat(count("SELECT COUNT(*) FROM reservation")).isZero();
     }
 
     @Test void roomCannotBeCancelledAtStartOrAfterwardsOrWhenCheckedIn() throws Exception {

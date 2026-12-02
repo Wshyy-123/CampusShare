@@ -1,5 +1,5 @@
 -- MySQL 5.7.26 / InnoDB / utf8mb4. Import into a NEW EMPTY database.
--- Final schema equivalent to historical migrations 001-008. No database is selected here.
+-- Final schema equivalent to historical migrations 001-009 and 011-012. No database is selected here.
 SET NAMES utf8mb4;
 SET time_zone='+08:00';
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
@@ -74,6 +74,9 @@ CREATE TABLE `resource` (
   `resource_type` varchar(50) NOT NULL COMMENT '资源类型：LIBRARY_SEAT, BADMINTON 等',
   `unit_label` varchar(50) NOT NULL DEFAULT '',
   `enabled` tinyint(1) DEFAULT '1' COMMENT '是否启用',
+  `building` varchar(50) DEFAULT NULL COMMENT '所属教学楼/场馆',
+  `area` varchar(50) DEFAULT NULL COMMENT '区域，如东区/西区/靠窗',
+  `floor` int(11) DEFAULT NULL COMMENT '楼层，数值排序',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='资源表';
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -131,6 +134,16 @@ CREATE TABLE `resource_schedule_event` (
   CONSTRAINT `fk_schedule_event_operator` FOREIGN KEY (`operator_id`) REFERENCES `app_user` (`id`),
   CONSTRAINT `fk_schedule_event_resource` FOREIGN KEY (`resource_id`) REFERENCES `resource` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `schedule_exchange_batch` (
+  `batch_id` varchar(64) NOT NULL,
+  `request_hash` varchar(64) NOT NULL,
+  `item_count` int(11) NOT NULL,
+  `created_at` datetime(3) NOT NULL,
+  PRIMARY KEY (`batch_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='课表数据交换幂等批次';
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { errorMessage, HttpError } from "../api/http";
 import { reservationsApi } from "../api/reservations";
 import { resourcesApi } from "../api/resources";
@@ -8,8 +8,10 @@ import type { Availability, Reservation } from "../types/api";
 import StatusBadge from "../components/StatusBadge.vue";
 import { localDate } from "../utils/presentation";
 import { useCurrentTime } from "../composables/useCurrentTime";
-import { useCampus } from "../composables/useCampus";
+import { useCampus, notify } from "../composables/useCampus";
+import { authState } from "../stores/auth";
 const campus = useCampus();
+const router = useRouter();
 let loadSequence = 0;
 onBeforeUnmount(() => {
   loadSequence++;
@@ -221,7 +223,14 @@ function blockLabel(type: string): string {
   return type;
 }
 
-onMounted(loadAvailability);
+onMounted(() => {
+  if (authState.user?.role === "RESOURCE_ADMIN") {
+    notify("管理员账号不能创建预约。");
+    void router.replace("/resources");
+    return;
+  }
+  void loadAvailability();
+});
 </script>
 
 <template>

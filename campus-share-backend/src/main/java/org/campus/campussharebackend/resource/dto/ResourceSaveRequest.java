@@ -16,5 +16,8 @@ public record ResourceSaveRequest(
                 regexp = "LIBRARY_SEAT|CLASSROOM|BADMINTON|TABLE_TENNIS|TENNIS|DISCUSSION_ROOM",
                 message = "不支持该资源类型") String resourceType,
         @NotBlank @Size(max = 50) String unitLabel,
-        @NotNull Boolean enabled) {
+        @NotNull Boolean enabled,
+        @Size(max = 50) String building,
+        @Size(max = 50) String area,
+        Integer floor) {
 }

@@ -17,7 +17,13 @@ public interface ResourceMapper {
     List<ResourceRecord> lockIdentityCandidates();
 
     List<ResourceRecord> list(@Param("resourceType") String resourceType,
-                              @Param("location") String location);
+                              @Param("location") String location,
+                              @Param("building") String building,
+                              @Param("area") String area,
+                              @Param("floor") Integer floor);
+
+    List<ResourceRecord> findByUnitLabel(@Param("unitLabel") String unitLabel,
+                                         @Param("location") String location);
 
     List<OpeningRecord> lockOpenings(@Param("resourceId") long resourceId, @Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 

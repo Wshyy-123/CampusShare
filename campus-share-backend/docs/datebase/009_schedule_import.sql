@@ -4,12 +4,17 @@
 -- S2-03/XIA-23 按日期批量导入、S2-04/XIA-27 按教学周批量导入。
 -- 1) resource_block 增加来源批次列，便于追溯生效占用来自哪次导入；
 -- 2) 新增导入批次表，记录文件、学期配置快照、操作人与写入统计。
+-- 列/表判断后再创建，可重复执行，不影响既有 001-008 历史数据。
 -- ============================================================
 
 USE campusshare;
 
-ALTER TABLE resource_block
-    ADD COLUMN source_batch_id BIGINT NULL AFTER reason;
+SET @sql = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE resource_block ADD COLUMN source_batch_id BIGINT NULL AFTER reason',
+    'SELECT 1')
+    FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'resource_block' AND COLUMN_NAME = 'source_batch_id');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS schedule_import_batch (
     id BIGINT NOT NULL AUTO_INCREMENT,

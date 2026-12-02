@@ -1,0 +1,173 @@
+﻿{
+    "title":  "XIA-40 课表数据交换模拟调用",
+    "executedAt":  "2026-11-30 16:57:08",
+    "environment":  {
+                        "gitCommit":  "3dca918",
+                        "baseUrl":  "http://localhost:8080",
+                        "java":  "unknown",
+                        "mysql":  "C:\\Program Files\\MySQL\\MySQL Server 8.4\\bin\\mysql.exe  Ver 8.4.9 for Win64 on x86_64 (MySQL Community Server - GPL)",
+                        "os":  "Microsoft Windows NT 10.0.26300.0"
+                    },
+    "results":  [
+                    {
+                        "name":  "1-合法提交",
+                        "request":  {
+                                        "body":  {
+                                                     "batchId":  "demo-20261130-165706-ok",
+                                                     "source":  "教务系统模拟",
+                                                     "courses":  [
+                                                                     {
+                                                                         "startTime":  "18:57",
+                                                                         "unitLabel":  "CLS-A101",
+                                                                         "location":  "一号教学楼·东区",
+                                                                         "className":  "计科2401",
+                                                                         "teacher":  "王老师",
+                                                                         "endTime":  "20:37",
+                                                                         "courseName":  "高等数学",
+                                                                         "date":  "2026-12-01"
+                                                                     }
+                                                                 ]
+                                                 },
+                                        "method":  "POST",
+                                        "url":  "http://localhost:8080/api/v1/integration/schedules",
+                                        "headers":  {
+                                                        "X-API-Key":  "demo-integration-key"
+                                                    }
+                                    },
+                        "response":  {
+                                         "status":  200,
+                                         "body":  {
+                                                      "code":  "OK",
+                                                      "message":  "OK",
+                                                      "data":  {
+                                                                   "batchId":  "demo-20261130-165706-ok",
+                                                                   "acceptedCount":  1,
+                                                                   "duplicate":  false,
+                                                                   "scheduleIds":  [
+                                                                                       "17"
+                                                                                   ],
+                                                                   "message":  "课表写入成功"
+                                                               },
+                                                      "requestId":  "12946db7-b588-4aa4-b084-4b2d1c1193cb"
+                                                  },
+                                         "elapsedMs":  72,
+                                         "at":  "2026-11-30 16:57:07"
+                                     }
+                    },
+                    {
+                        "name":  "2-缺失API-Key",
+                        "request":  {
+                                        "body":  {
+                                                     "batchId":  "demo-20261130-165706-ok",
+                                                     "source":  "教务系统模拟",
+                                                     "courses":  [
+                                                                     {
+                                                                         "startTime":  "18:57",
+                                                                         "unitLabel":  "CLS-A101",
+                                                                         "location":  "一号教学楼·东区",
+                                                                         "className":  "计科2401",
+                                                                         "teacher":  "王老师",
+                                                                         "endTime":  "20:37",
+                                                                         "courseName":  "高等数学",
+                                                                         "date":  "2026-12-01"
+                                                                     }
+                                                                 ]
+                                                 },
+                                        "method":  "POST",
+                                        "url":  "http://localhost:8080/api/v1/integration/schedules",
+                                        "headers":  {
+
+                                                    }
+                                    },
+                        "response":  {
+                                         "status":  401,
+                                         "body":  {
+                                                      "code":  "INVALID_API_KEY",
+                                                      "message":  "API Key 缺失或错误",
+                                                      "data":  null,
+                                                      "requestId":  "9a525ec3-218e-4d70-a1e2-0bd32d898508"
+                                                  },
+                                         "elapsedMs":  23,
+                                         "at":  "2026-11-30 16:57:07"
+                                     }
+                    },
+                    {
+                        "name":  "3-字段错误(缺少教室编号)",
+                        "request":  {
+                                        "body":  {
+                                                     "batchId":  "demo-20261130-165706-bad",
+                                                     "courses":  [
+                                                                     {
+                                                                         "date":  "2026-12-01",
+                                                                         "endTime":  "10:00",
+                                                                         "teacher":  "李老师",
+                                                                         "courseName":  "大学物理",
+                                                                         "startTime":  "09:00"
+                                                                     }
+                                                                 ]
+                                                 },
+                                        "method":  "POST",
+                                        "url":  "http://localhost:8080/api/v1/integration/schedules",
+                                        "headers":  {
+                                                        "X-API-Key":  "demo-integration-key"
+                                                    }
+                                    },
+                        "response":  {
+                                         "status":  400,
+                                         "body":  {
+                                                      "code":  "INVALID_ARGUMENT",
+                                                      "message":  "courses[0].unitLabel 教室编号必填",
+                                                      "data":  null,
+                                                      "requestId":  "9875f861-57fe-4f1b-a191-73e54e658180"
+                                                  },
+                                         "elapsedMs":  4,
+                                         "at":  "2026-11-30 16:57:07"
+                                     }
+                    },
+                    {
+                        "name":  "4-重复提交(同一batchId)",
+                        "request":  {
+                                        "body":  {
+                                                     "batchId":  "demo-20261130-165706-ok",
+                                                     "source":  "教务系统模拟",
+                                                     "courses":  [
+                                                                     {
+                                                                         "startTime":  "18:57",
+                                                                         "unitLabel":  "CLS-A101",
+                                                                         "location":  "一号教学楼·东区",
+                                                                         "className":  "计科2401",
+                                                                         "teacher":  "王老师",
+                                                                         "endTime":  "20:37",
+                                                                         "courseName":  "高等数学",
+                                                                         "date":  "2026-12-01"
+                                                                     }
+                                                                 ]
+                                                 },
+                                        "method":  "POST",
+                                        "url":  "http://localhost:8080/api/v1/integration/schedules",
+                                        "headers":  {
+                                                        "X-API-Key":  "demo-integration-key"
+                                                    }
+                                    },
+                        "response":  {
+                                         "status":  200,
+                                         "body":  {
+                                                      "code":  "OK",
+                                                      "message":  "OK",
+                                                      "data":  {
+                                                                   "batchId":  "demo-20261130-165706-ok",
+                                                                   "acceptedCount":  1,
+                                                                   "duplicate":  true,
+                                                                   "scheduleIds":  [
+
+                                                                                   ],
+                                                                   "message":  "批次已处理，本次未重复写入"
+                                                               },
+                                                      "requestId":  "c0db954f-6d03-41c7-a3d4-2faa07f9c357"
+                                                  },
+                                         "elapsedMs":  11,
+                                         "at":  "2026-11-30 16:57:07"
+                                     }
+                    }
+                ]
+}

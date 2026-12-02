@@ -15,6 +15,14 @@ export const navigationPages = [
     component: () => import("../views/MyReservations.vue"),
   },
   {
+    to: "/admin/reservations",
+    name: "admin-reservations",
+    label: "预约查询",
+    icon: "calendar",
+    roles: ["RESOURCE_ADMIN"],
+    component: () => import("../views/ReservationAdminView.vue"),
+  },
+  {
     to: "/admin/schedules",
     name: "schedules",
     label: "时段管理",
