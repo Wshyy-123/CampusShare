@@ -11,7 +11,7 @@ public interface ScheduleExchangeMapper {
 
     Integer findItemCount(@Param("batchId") String batchId);
 
-    void insertBatch(@Param("batchId") String batchId,
+    int insertBatch(@Param("batchId") String batchId,
                      @Param("requestHash") String requestHash,
                      @Param("itemCount") int itemCount,
                      @Param("createdAt") LocalDateTime createdAt);

@@ -1,3 +1,9 @@
+# 2026-12-02 PR #18 接入说明
+
+本批次接入分层检索、管理员预约总览、管理员禁止创建预约及课表交换API。已有001—008数据库追加`011_resource_zone_floor.sql`和`012_schedule_exchange_batch.sql`；新空库按`campus-share-backend/docs/datebase/mysql57/README.md`导入。009/010由尚未合并的课表导入/冲突处理分支使用，不在本批次假称已接入。管理员需使用学生或教师账号预约，已有历史保留。
+
+交换API默认关闭；后端显式设置`CAMPUSSHARE_INTEGRATION_API_KEY`后，调用端通过`X-API-Key`提供同值。示例脚本从对应环境变量或参数读取密钥，不提交本机配置。具体契约见`docs/api/schedule-exchange.yaml`，评审与验证记录见`docs/verification/PR18-review-2026-12-02.md`。原模拟调用记录中的演示密钥仅代表当时环境。
+
 # 校享 CampusShare
 
 **当前统一基准（2026-11-17）：MySQL 5.7.26 + Java21 + Node24。最新代码含讨论室取消、资源查重与仅当天预约；数据库结构、7间教室课表和完整预约历史快照已随本批次提供。其他成员先读[统一开发基准与MySQL57同步](docs/校享CampusShare_统一开发基准与MySQL57同步_2026-11-17.md)，数据库按[新导入入口](campus-share-backend/docs/datebase/mysql57/README.md)操作。**

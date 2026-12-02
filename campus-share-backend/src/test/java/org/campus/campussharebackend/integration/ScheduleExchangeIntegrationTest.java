@@ -11,12 +11,22 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.context.TestPropertySource;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 @WithAnonymousUser
+@TestPropertySource(properties = "campusshare.integration.api-key=demo-integration-key")
 class ScheduleExchangeIntegrationTest extends IntegrationTestBase {
 
     private static final String KEY = "demo-integration-key";
     private static final String PATH = "/api/v1/integration/schedules";
+
+    @org.junit.jupiter.api.BeforeEach
+    void resetExchangeBatches() {
+        jdbcTemplate.update("DELETE FROM schedule_exchange_batch");
+    }
 
     private ResultActions exchange(String body, String key) throws Exception {
         var request = post(PATH).contentType(MediaType.APPLICATION_JSON).content(body);
@@ -138,5 +148,32 @@ class ScheduleExchangeIntegrationTest extends IntegrationTestBase {
                 """.formatted(date), KEY)
                 .andExpect(status().isBadRequest());
         assertThat(blockCount()).isZero();
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM schedule_exchange_batch", Integer.class)).isZero();
+    }
+
+    @Test
+    void concurrentRetriesWriteOnceAndBothReturnSuccess() throws Exception {
+        String payload = body("batch-concurrent", LocalDate.now().plusDays(1).toString(), "11:00", "12:00");
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Callable<Integer> send = () -> {
+                ready.countDown();
+                if (!start.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("barrier timeout");
+                return exchange(payload, KEY).andReturn().getResponse().getStatus();
+            };
+            var first = pool.submit(send);
+            var second = pool.submit(send);
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            assertThat(first.get(15, TimeUnit.SECONDS)).isEqualTo(200);
+            assertThat(second.get(15, TimeUnit.SECONDS)).isEqualTo(200);
+            assertThat(blockCount()).isEqualTo(1);
+            assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM schedule_exchange_batch", Integer.class)).isEqualTo(1);
+        } finally {
+            start.countDown();
+            pool.shutdownNow();
+        }
     }
 }

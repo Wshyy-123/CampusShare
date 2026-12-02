@@ -5,10 +5,11 @@ XIA-40 课表数据交换模拟调用。
 #>
 param(
     [string]$BaseUrl = "http://localhost:8080",
-    [string]$ApiKey = "demo-integration-key"
+    [string]$ApiKey = $env:CAMPUSSHARE_INTEGRATION_API_KEY
 )
 
 $ErrorActionPreference = "Stop"
+if ([string]::IsNullOrWhiteSpace($ApiKey)) { throw "请通过ApiKey参数或CAMPUSSHARE_INTEGRATION_API_KEY配置与后端一致的密钥" }
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $outDir = Join-Path $repoRoot "docs\verification"
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null

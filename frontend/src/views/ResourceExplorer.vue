@@ -83,7 +83,7 @@ const areaOptions = computed(() =>
     : [],
 );
 const floorOptions = computed(() =>
-  selectedKind.value === "CLASSROOM" || selectedKind.value === "LIBRARY_SEAT"
+  selectedKind.value === "LIBRARY_SEAT"
     ? [...new Set(categorySpaces.value.map((space) => space.floor))]
         .filter((floor): floor is number => typeof floor === "number")
         .sort((a, b) => a - b)
@@ -121,6 +121,7 @@ const showSeatMap = computed(
 const seatMapGroups = computed(() => {
   const groups = new Map<string, Space[]>();
   for (const seat of filtered.value) {
+    if (seat.kind !== "LIBRARY_SEAT") continue;
     const label = `${seat.floor ?? "未标注"} 层 · ${seat.area ?? "未分区"}`;
     const current = groups.get(label) ?? [];
     current.push(seat);
@@ -391,6 +392,7 @@ function freeLabel(space: Space) {
     </div>
     <div
       v-if="
+        selectedKind === 'LIBRARY_SEAT' ||
         buildingOptions.length ||
         areaOptions.length ||
         floorOptions.length ||

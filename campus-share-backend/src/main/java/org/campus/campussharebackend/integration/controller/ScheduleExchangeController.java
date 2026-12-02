@@ -31,6 +31,9 @@ public class ScheduleExchangeController {
     public ApiResponse<ScheduleExchangeVO> exchange(
             @RequestHeader(name = "X-API-Key", required = false) String providedKey,
             @RequestBody ScheduleExchangeRequest request) {
+        if (apiKey == null || apiKey.isBlank()) {
+            throw new BusinessException(503, "INTEGRATION_DISABLED", "课表交换接口尚未配置密钥");
+        }
         if (providedKey == null || !MessageDigest.isEqual(
                 providedKey.getBytes(StandardCharsets.UTF_8),
                 apiKey.getBytes(StandardCharsets.UTF_8))) {

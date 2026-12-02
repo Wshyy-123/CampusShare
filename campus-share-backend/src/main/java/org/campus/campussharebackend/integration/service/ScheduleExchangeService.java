@@ -50,8 +50,11 @@ public class ScheduleExchangeService {
             throw invalid("courses 课程列表不能为空");
         }
         String hash = hash(request);
-        String existingHash = batches.findHash(batchId);
-        if (existingHash != null) {
+        // Claim the idempotency key before taking resource locks. A concurrent retry
+        // waits for the first transaction and then sees its committed result.
+        int claimed = batches.insertBatch(batchId, hash, request.courses().size(), LocalDateTime.now());
+        if (claimed == 0) {
+            String existingHash = batches.findHash(batchId);
             if (!existingHash.equals(hash)) {
                 throw new BusinessException(409, "IDEMPOTENCY_CONFLICT",
                         "batchId 已用于不同内容，请更换批次号");
@@ -69,7 +72,6 @@ public class ScheduleExchangeService {
             }
             scheduleIds.add(writeCourse(index, course));
         }
-        batches.insertBatch(batchId, hash, scheduleIds.size(), LocalDateTime.now());
         return new ScheduleExchangeVO(batchId, scheduleIds.size(), false, scheduleIds,
                 "课表写入成功");
     }

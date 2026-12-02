@@ -22,7 +22,7 @@ mybatis:
 campusshare:
   integration:
     # XIA-40 课表数据交换 API Key；外部系统通过 X-API-Key 请求头传入。
-    api-key: ${CAMPUSSHARE_INTEGRATION_API_KEY:demo-integration-key}
+    api-key: ${CAMPUSSHARE_INTEGRATION_API_KEY:}
   seat-no-show:
     # XIA-11：主应用启动即补查积压；仅处理座位成功起30分钟未到。
     enabled: ${CAMPUSSHARE_SEAT_NO_SHOW_ENABLED:true}

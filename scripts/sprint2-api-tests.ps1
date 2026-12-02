@@ -5,15 +5,17 @@
 #>
 param(
     [string]$BaseUrl = "http://localhost:8080",
-    [string]$IntegrationKey = "demo-integration-key"
+    [string]$IntegrationKey = $env:CAMPUSSHARE_INTEGRATION_API_KEY,
+    [string]$MySqlCommand = "mysql"
 )
 
 $ErrorActionPreference = "Stop"
+if ([string]::IsNullOrWhiteSpace($IntegrationKey)) { throw "请通过IntegrationKey参数或CAMPUSSHARE_INTEGRATION_API_KEY配置与后端一致的密钥" }
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $outDir = Join-Path $repoRoot "docs\verification\sprint2"
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
-$mysql = "C:\Program Files\MySQL\MySQL Server 8.4\bin\mysql.exe"
+$mysql = $MySqlCommand
 $checks = @()
 $today = (Get-Date).ToString("yyyy-MM-dd")
 $zone = "+08:00"

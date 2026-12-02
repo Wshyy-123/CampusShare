@@ -5,6 +5,7 @@ info:
   description: |
     XIA-40 教务课表数据交换。外部教务系统通过 API Key 调用，将课程写入对应教室/资源的教学占用。
     - 认证：请求头 `X-API-Key`，缺失或错误返回 401 `INVALID_API_KEY`。
+      后端须显式设置环境变量 `CAMPUSSHARE_INTEGRATION_API_KEY`；未配置或为空时接口关闭，返回503 `INTEGRATION_DISABLED`，没有默认演示密钥。
     - 幂等：`batchId` 为幂等键。相同批次和相同内容重复提交返回 `duplicate=true` 且不重复写入；
       相同 `batchId` 但内容不同返回 409 `IDEMPOTENCY_CONFLICT`。
     - 写入：每条课程复用课表管理的资源锁、时间校验与冲突判断；整批事务，任一条失败全部回滚。
@@ -88,6 +89,12 @@ paths:
                       scheduleIds: []
                       message: "批次已处理，本次未重复写入"
                     requestId: "req-002"
+        '503':
+          description: 服务端未配置交换密钥，接口关闭（INTEGRATION_DISABLED）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '400':
           description: 参数或字段错误（`INVALID_ARGUMENT` / `RESOURCE_NOT_FOUND`）
           content:
