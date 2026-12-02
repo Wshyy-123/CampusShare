@@ -152,11 +152,11 @@ class ScheduleExchangeIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
-    void concurrentRetriesWriteOnceAndBothReturnSuccess() throws Exception {
+    void concurrentRetriesWriteOnceAndAllReturnSuccess() throws Exception {
         String payload = body("batch-concurrent", LocalDate.now().plusDays(1).toString(), "11:00", "12:00");
-        var ready = new CountDownLatch(2);
+        var ready = new CountDownLatch(3);
         var start = new CountDownLatch(1);
-        var pool = Executors.newFixedThreadPool(2);
+        var pool = Executors.newFixedThreadPool(3);
         try {
             java.util.concurrent.Callable<Integer> send = () -> {
                 ready.countDown();
@@ -165,10 +165,12 @@ class ScheduleExchangeIntegrationTest extends IntegrationTestBase {
             };
             var first = pool.submit(send);
             var second = pool.submit(send);
+            var third = pool.submit(send);
             assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
             start.countDown();
             assertThat(first.get(15, TimeUnit.SECONDS)).isEqualTo(200);
             assertThat(second.get(15, TimeUnit.SECONDS)).isEqualTo(200);
+            assertThat(third.get(15, TimeUnit.SECONDS)).isEqualTo(200);
             assertThat(blockCount()).isEqualTo(1);
             assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM schedule_exchange_batch", Integer.class)).isEqualTo(1);
         } finally {

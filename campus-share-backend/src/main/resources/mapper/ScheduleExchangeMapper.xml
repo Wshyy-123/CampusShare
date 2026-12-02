@@ -4,7 +4,10 @@
 <mapper namespace="org.campus.campussharebackend.integration.mapper.ScheduleExchangeMapper">
 
     <select id="findHash" resultType="string">
-        SELECT request_hash FROM schedule_exchange_batch WHERE batch_id = #{batchId} FOR UPDATE
+        <!-- The preceding INSERT IGNORE has already waited for this immutable row
+             to commit. Its shared duplicate-key lock protects this replay; avoid
+             upgrading several concurrent retries to exclusive locks. -->
+        SELECT request_hash FROM schedule_exchange_batch WHERE batch_id = #{batchId}
     </select>
 
     <select id="findItemCount" resultType="int">
