@@ -69,21 +69,21 @@ INSERT INTO `reservation_event` VALUES (29,18,'CREATED',2,'2026-11-17 11:09:21.8
 INSERT INTO `reservation_event` VALUES (30,18,'CANCELLED',2,'2026-11-17 11:09:21.974','19e82990-b9b7-40b3-89f4-8a82c9968fa9','USER_CANCEL');
 INSERT INTO `reservation_event` VALUES (31,19,'CREATED',1,'2026-11-17 11:28:09.602','ec769ba1-f16a-43f0-a1c3-fa94f979e313','创建预约');
 
-INSERT INTO `resource` VALUES (1,'图书馆A区01座','图书馆一楼','LIBRARY_SEAT','A-01',1);
-INSERT INTO `resource` VALUES (2,'体育馆1号羽毛球场','体育馆二楼','BADMINTON','1号场',1);
-INSERT INTO `resource` VALUES (102,'图书馆A区02座','图书馆一楼','LIBRARY_SEAT','A-02',1);
-INSERT INTO `resource` VALUES (202,'体育馆2号羽毛球场','体育馆二楼','BADMINTON','2号场',1);
-INSERT INTO `resource` VALUES (301,'乒乓球台1号','体育馆一楼','TABLE_TENNIS','1号台',1);
-INSERT INTO `resource` VALUES (401,'网球场1号','室外运动场','TENNIS','1号场',1);
-INSERT INTO `resource` VALUES (501,'教学楼A101教室','教学楼A区一楼','CLASSROOM','A101',1);
-INSERT INTO `resource` VALUES (502,'图书馆讨论室201','图书馆二楼','DISCUSSION_ROOM','201室',1);
-INSERT INTO `resource` VALUES (503,'图书馆A区01座','图书馆一楼','LIBRARY_SEAT','A-01',1);
-INSERT INTO `resource` VALUES (505,'教学楼A102教室','教学楼A区一楼','CLASSROOM','A102',1);
-INSERT INTO `resource` VALUES (506,'教学楼A201教室','教学楼A区二楼','CLASSROOM','A201',1);
-INSERT INTO `resource` VALUES (507,'教学楼A202教室','教学楼A区二楼','CLASSROOM','A202',1);
-INSERT INTO `resource` VALUES (508,'教学楼B101教室','教学楼B区一楼','CLASSROOM','B101',1);
-INSERT INTO `resource` VALUES (509,'教学楼B203教室','教学楼B区二楼','CLASSROOM','B203',1);
-INSERT INTO `resource` VALUES (510,'教学楼C301教室','教学楼C区三楼','CLASSROOM','C301',1);
+INSERT INTO `resource` (`id`,`name`,`location`,`resource_type`,`unit_label`,`enabled`) VALUES (1,'图书馆A区01座','图书馆一楼','LIBRARY_SEAT','A-01',1);
+INSERT INTO `resource` (`id`,`name`,`location`,`resource_type`,`unit_label`,`enabled`) VALUES (2,'体育馆1号羽毛球场','体育馆二楼','BADMINTON','1号场',1);
+INSERT INTO `resource` (`id`,`name`,`location`,`resource_type`,`unit_label`,`enabled`) VALUES (102,'图书馆A区02座','图书馆一楼','LIBRARY_SEAT','A-02',1);
+INSERT INTO `resource` (`id`,`name`,`location`,`resource_type`,`unit_label`,`enabled`) VALUES (202,'体育馆2号羽毛球场','体育馆二楼','BADMINTON','2号场',1);
+INSERT INTO `resource` (`id`,`name`,`location`,`resource_type`,`unit_label`,`enabled`) VALUES (301,'乒乓球台1号','体育馆一楼','TABLE_TENNIS','1号台',1);
+INSERT INTO `resource` (`id`,`name`,`location`,`resource_type`,`unit_label`,`enabled`) VALUES (401,'网球场1号','室外运动场','TENNIS','1号场',1);
+INSERT INTO `resource` (`id`,`name`,`location`,`resource_type`,`unit_label`,`enabled`) VALUES (501,'教学楼A101教室','教学楼A区一楼','CLASSROOM','A101',1);
+INSERT INTO `resource` (`id`,`name`,`location`,`resource_type`,`unit_label`,`enabled`) VALUES (502,'图书馆讨论室201','图书馆二楼','DISCUSSION_ROOM','201室',1);
+INSERT INTO `resource` (`id`,`name`,`location`,`resource_type`,`unit_label`,`enabled`) VALUES (503,'图书馆A区01座','图书馆一楼','LIBRARY_SEAT','A-01',1);
+INSERT INTO `resource` (`id`,`name`,`location`,`resource_type`,`unit_label`,`enabled`) VALUES (505,'教学楼A102教室','教学楼A区一楼','CLASSROOM','A102',1);
+INSERT INTO `resource` (`id`,`name`,`location`,`resource_type`,`unit_label`,`enabled`) VALUES (506,'教学楼A201教室','教学楼A区二楼','CLASSROOM','A201',1);
+INSERT INTO `resource` (`id`,`name`,`location`,`resource_type`,`unit_label`,`enabled`) VALUES (507,'教学楼A202教室','教学楼A区二楼','CLASSROOM','A202',1);
+INSERT INTO `resource` (`id`,`name`,`location`,`resource_type`,`unit_label`,`enabled`) VALUES (508,'教学楼B101教室','教学楼B区一楼','CLASSROOM','B101',1);
+INSERT INTO `resource` (`id`,`name`,`location`,`resource_type`,`unit_label`,`enabled`) VALUES (509,'教学楼B203教室','教学楼B区二楼','CLASSROOM','B203',1);
+INSERT INTO `resource` (`id`,`name`,`location`,`resource_type`,`unit_label`,`enabled`) VALUES (510,'教学楼C301教室','教学楼C区三楼','CLASSROOM','C301',1);
 
 INSERT INTO `resource_block` VALUES (1,501,'TEACHING','2026-11-17 10:00:00.000','2026-11-17 12:00:00.000','模拟教务教学占用');
 INSERT INTO `resource_block` VALUES (2,2,'EXTERNAL','2026-11-17 18:00:00.000','2026-11-17 20:00:00.000','模拟体育外部占用');

@@ -10,6 +10,9 @@ export interface Space {
   kind: SpaceKind;
   resourceType?: string;
   location: string;
+  building?: string;
+  area?: string;
+  floor?: number;
   capacity?: number;
   tags: string[];
   open: number;

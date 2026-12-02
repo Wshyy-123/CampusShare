@@ -26,6 +26,9 @@ export interface Resource {
   resourceType: string;
   unitLabel: string;
   enabled: boolean;
+  building?: string | null;
+  area?: string | null;
+  floor?: number | null;
 }
 
 export interface Interval {
@@ -57,6 +60,21 @@ export type ReservationStatus =
   | "CHECKED_IN"
   | "COMPLETED"
   | "CANCELLED";
+
+export interface AdminReservation {
+  reservationId: string;
+  resourceId: string;
+  resourceName: string;
+  resourceType: string;
+  location: string;
+  unitLabel: string;
+  userAccount: string;
+  userDisplayName: string;
+  startTime: string;
+  endTime: string;
+  status: ReservationStatus;
+  createdAt: string;
+}
 
 export interface Reservation {
   reservationId: string;
@@ -90,6 +108,9 @@ export interface ResourcePayload {
   resourceType: string;
   unitLabel: string;
   enabled: boolean;
+  building?: string;
+  area?: string;
+  floor?: number | null;
 }
 
 export type ScheduleType = "OPEN" | "TEACHING" | "EXTERNAL" | "DISABLED";

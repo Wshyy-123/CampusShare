@@ -11,6 +11,7 @@
     "resource_catalog_guard": 1,
     "resource_opening": 99,
     "resource_schedule_event": 141,
+    "schedule_exchange_batch": 0,
     "violation_record": 6
   },
   "cleanDemo": {
@@ -33,8 +34,8 @@
     "datePolicy": "relative to import day; 7 days of administrative schedules; booking today only"
   },
   "sha256Lf": {
-    "001_schema.sql": "8f739de08ca0257fbb9eec6bb6423f97b74169b2a9536ca773c414b8a7498264",
+    "001_schema.sql": "988c1e203cc8876558c6439201ad64aae7011608a0359ca6a5db73c1e9bf0bf9",
     "002_demo_data.sql": "5981638265a0906b328625b5c1ec7556ce53dd99225f737f2b66def859100502",
-    "snapshot_2026-11-17.sql": "eed5b5f845ef5a2d202f2b5f53018cdea86dba5d2f4b8fab5374aea94366f8f7"
+    "snapshot_2026-11-17.sql": "53e4638f96d7ff8a922e3a0ce0157e48e859495d41f2ed238ee2926b0c2c04b7"
   }
 }
