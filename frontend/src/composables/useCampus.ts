@@ -120,5 +120,11 @@ export function useCampus() {
     deleteSchedule: async (
       ...args: Parameters<typeof service.deleteSchedule>
     ) => (await run(() => service.deleteSchedule(...args))) ?? false,
+    previewScheduleImport: async (
+      ...args: Parameters<typeof service.previewScheduleImport>
+    ) => run(() => service.previewScheduleImport(...args)),
+    confirmScheduleImport: async (
+      ...args: Parameters<typeof service.confirmScheduleImport>
+    ) => run(() => service.confirmScheduleImport(...args)),
   };
 }

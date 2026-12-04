@@ -3,6 +3,9 @@ import type {
   ScheduleType,
   ScheduleCreatePayload,
   ScheduleUpdatePayload,
+  ImportPreviewRequestPayload,
+  ImportPreviewResult,
+  ImportConfirmResult,
 } from "../types/api";
 import { queryString, request } from "./http";
 
@@ -52,5 +55,19 @@ export const schedulesApi = {
         method: "DELETE",
       },
     );
+  },
+
+  previewImport(payload: ImportPreviewRequestPayload): Promise<ImportPreviewResult> {
+    return request<ImportPreviewResult>("/admin/schedule-imports/preview", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  confirmImport(payload: ImportPreviewRequestPayload): Promise<ImportConfirmResult> {
+    return request<ImportConfirmResult>("/admin/schedule-imports/confirm", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
   },
 };

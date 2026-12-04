@@ -10,6 +10,7 @@ DROP TABLE IF EXISTS resource_opening;
 DROP TABLE IF EXISTS resource;
 DROP TABLE IF EXISTS resource_catalog_guard;
 DROP TABLE IF EXISTS app_user;
+DROP TABLE IF EXISTS schedule_import_batch;
 
 CREATE TABLE app_user (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -58,6 +59,7 @@ CREATE TABLE resource_block (
     start_at DATETIME(3) NOT NULL,
     end_at DATETIME(3) NOT NULL,
     reason VARCHAR(500) NOT NULL,
+    source_batch_id BIGINT NULL,
     CONSTRAINT fk_test_block_resource FOREIGN KEY (resource_id) REFERENCES resource (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -120,4 +122,19 @@ CREATE TABLE resource_schedule_event (
     after_json LONGTEXT NULL,
     CONSTRAINT fk_schedule_event_resource FOREIGN KEY(resource_id) REFERENCES resource(id),
     CONSTRAINT fk_schedule_event_operator FOREIGN KEY(operator_id) REFERENCES app_user(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE schedule_import_batch (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    import_type VARCHAR(16) NOT NULL,
+    file_name VARCHAR(255) NOT NULL,
+    config_json LONGTEXT NULL,
+    operator_id BIGINT NOT NULL,
+    operator_name VARCHAR(50) NULL,
+    status VARCHAR(16) NOT NULL DEFAULT 'CONFIRMED',
+    success_count INT NOT NULL DEFAULT 0,
+    error_count INT NOT NULL DEFAULT 0,
+    pending_count INT NOT NULL DEFAULT 0,
+    created_at DATETIME(3) NOT NULL,
+    confirmed_at DATETIME(3) NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

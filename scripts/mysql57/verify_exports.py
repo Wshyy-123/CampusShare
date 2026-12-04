@@ -16,7 +16,7 @@ from prepare_legacy import render
 
 ROOT = Path(__file__).resolve().parents[2]
 EXPORTS = ROOT / "campus-share-backend/docs/datebase/mysql57"
-TABLES = {"app_user", "resource", "resource_opening", "resource_block", "reservation", "reservation_event", "violation_record", "resource_schedule_event", "resource_catalog_guard", "schedule_exchange_batch"}
+TABLES = {"app_user", "resource", "resource_opening", "resource_block", "reservation", "reservation_event", "violation_record", "resource_schedule_event", "resource_catalog_guard", "schedule_exchange_batch", "schedule_import_batch"}
 
 
 def main():
@@ -71,7 +71,7 @@ def main():
                 data = "002_demo_data.sql" if mode == "fresh" else "snapshot_2026-11-17.sql"
                 sql((EXPORTS / data).read_text(encoding="utf-8"), database)
             assert set(sql("SHOW TABLES", database).splitlines()) == TABLES
-            assert sql(f"SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='{database}' AND ENGINE='InnoDB'") == "10"
+            assert sql(f"SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='{database}' AND ENGINE='InnoDB'") == "11"
             assert sql("SELECT COUNT(*) FROM resource_catalog_guard WHERE id=1", database) == "1"
             report["databases"][mode] = {"rowCounts": counts(database)}
             foreign_keys = sql("SELECT TABLE_NAME,COLUMN_NAME,REFERENCED_TABLE_NAME,REFERENCED_COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE "
@@ -86,14 +86,14 @@ def main():
                 assert current["resource"] == manifest["cleanDemo"]["resources"]
                 assert current["resource_opening"] == manifest["cleanDemo"]["openings"]
                 assert current["resource_block"] == sum(manifest["cleanDemo"]["blocksByType"].values())
-                assert current["reservation"] == current["reservation_event"] == current["violation_record"] == current["resource_schedule_event"] == 0
+                assert current["reservation"] == current["reservation_event"] == current["violation_record"] == current["resource_schedule_event"] == current["schedule_exchange_batch"] == current["schedule_import_batch"] == 0
                 assert sql("SELECT COUNT(*) FROM resource WHERE resource_type='CLASSROOM'", database) == "7"
                 identities = [tuple(normalized(x) for x in line.split("\t")) for line in sql("SELECT location,resource_type,unit_label FROM resource", database).splitlines()]
                 assert len(set(identities)) == len(identities)
                 assert sql("SELECT COUNT(DISTINCT DATE(start_at)) FROM resource_opening", database) == "7"
                 assert sql("SELECT COUNT(*) FROM app_user WHERE account IN ('student01','student02','teacher01','admin01')", database) == "4"
         assert columns(created[0]) == columns(created[2]), "Fresh final schema differs from migrated historical schema"
-        report["checks"] = ["LF checksums", "fresh import", "full snapshot row counts", "all tables InnoDB", "foreign-key integrity", "clean demo identity uniqueness", "7 classrooms and rolling 7-day schedules", "no stale bookings in fresh mode", "001-008 + 011-012 legacy compatibility", "final schema matches historical migrations"]
+        report["checks"] = ["LF checksums", "fresh import", "full snapshot row counts", "all tables InnoDB", "foreign-key integrity", "clean demo identity uniqueness", "7 classrooms and rolling 7-day schedules", "no stale bookings in fresh mode", "001-009 + 011-012 legacy compatibility", "final schema matches historical migrations"]
         report["status"] = "passed"
     finally:
         # Only names registered immediately after this run created them can be removed.

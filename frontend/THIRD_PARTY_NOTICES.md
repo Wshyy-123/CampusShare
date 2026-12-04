@@ -34,3 +34,6 @@ Unsplash assets are used under https://unsplash.com/license ; Pexels assets unde
 ## Design guidance
 
 This redesign references Leonxlnx's Taste Skill (MIT): https://github.com/Leonxlnx/taste-skill and the author's preserved v1 guidance at https://github.com/Leonxlnx/taste-skill-classics . The original project source and all existing licences remain. The skill's executable kit is not bundled into the application.
+# SheetJS Community Edition
+
+课表Excel解析使用SheetJS CE 0.20.3，Apache-2.0许可。依赖包包含LICENSE，保留该许可及版权说明。官方发布与安装说明：https://docs.sheetjs.com/docs/getting-started/installation/nodejs/ 。使用官方固定版本包，package-lock.json记录下载地址与完整性校验值。

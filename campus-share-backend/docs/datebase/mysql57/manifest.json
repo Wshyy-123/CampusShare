@@ -12,6 +12,7 @@
     "resource_opening": 99,
     "resource_schedule_event": 141,
     "schedule_exchange_batch": 0,
+    "schedule_import_batch": 0,
     "violation_record": 6
   },
   "cleanDemo": {
@@ -34,8 +35,8 @@
     "datePolicy": "relative to import day; 7 days of administrative schedules; booking today only"
   },
   "sha256Lf": {
-    "001_schema.sql": "988c1e203cc8876558c6439201ad64aae7011608a0359ca6a5db73c1e9bf0bf9",
+    "001_schema.sql": "b762e42b941426b6a6173f0c6712e630707dd9194431c24a6fc4094aae3eb55b",
     "002_demo_data.sql": "5981638265a0906b328625b5c1ec7556ce53dd99225f737f2b66def859100502",
-    "snapshot_2026-11-17.sql": "53e4638f96d7ff8a922e3a0ce0157e48e859495d41f2ed238ee2926b0c2c04b7"
+    "snapshot_2026-11-17.sql": "c74bc8fdde8874f0b0782362b7affe8b2f6438e99b4afa43b90ca87144df3290"
   }
 }

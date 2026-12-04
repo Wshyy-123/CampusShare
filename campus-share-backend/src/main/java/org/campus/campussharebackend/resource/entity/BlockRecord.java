@@ -10,6 +10,7 @@ public class BlockRecord {
     private LocalDateTime startAt;
     private LocalDateTime endAt;
     private String reason;
+    private Long sourceBatchId;
 
     public long getId() {
         return id;
@@ -57,5 +58,13 @@ public class BlockRecord {
 
     public void setReason(String reason) {
         this.reason = reason;
+    }
+
+    public Long getSourceBatchId() {
+        return sourceBatchId;
+    }
+
+    public void setSourceBatchId(Long sourceBatchId) {
+        this.sourceBatchId = sourceBatchId;
     }
 }
