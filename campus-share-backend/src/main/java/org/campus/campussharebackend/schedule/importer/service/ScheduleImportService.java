@@ -33,7 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class ScheduleImportService {
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ISO_LOCAL_DATE;
-    private static final DateTimeFormatter HM = DateTimeFormatter.ofPattern("HH:mm");
+    private static final DateTimeFormatter HM = DateTimeFormatter.ofPattern("HH:mm")
+            .withResolverStyle(java.time.format.ResolverStyle.STRICT);
     private static final String READY = "READY";
     private static final String ERROR = "ERROR";
     private static final String PENDING = "PENDING";
@@ -61,6 +62,7 @@ public class ScheduleImportService {
     @Transactional(readOnly = true)
     public ImportPreviewVO preview(ImportPreviewRequest request) {
         requireAdmin();
+        validateRequest(request);
         List<ImportItemVO> items = new ArrayList<>();
         if (request.rows() == null || request.rows().isEmpty()) {
             return ImportPreviewVO.of(items);
@@ -74,6 +76,7 @@ public class ScheduleImportService {
     @Transactional
     public ImportConfirmResultVO confirm(ImportPreviewRequest request) {
         requireAdmin();
+        validateRequest(request);
         var current = users.require();
 
         ImportBatchRecord batch = new ImportBatchRecord();
@@ -105,6 +108,13 @@ public class ScheduleImportService {
                 continue;
             }
             for (ExpandedSlot slot : slots) {
+                // Booking, disabling and import must serialize on the same resource.
+                var lockedResource = resources.lockById(slot.resourceId());
+                if (lockedResource == null || !lockedResource.isEnabled()) {
+                    errors.add(pendingItem(slot, "资源不存在或已停用，请重新预览"));
+                    pending++;
+                    continue;
+                }
                 String conflict = lockedConflict(slot.resourceId(), slot.startAt(), slot.endAt());
                 if (conflict != null) {
                     errors.add(pendingItem(slot, conflict));
@@ -158,6 +168,7 @@ public class ScheduleImportService {
 
     private List<ImportItemVO> previewRow(ImportPreviewRequest request, ImportRow row) {
         int rowNo = rowNumber(row);
+        if (row == null) return List.of(ImportItemVO.error(rowNo, "课程行不能为空"));
         Long resourceId = parseResourceId(row.resourceId());
         if (resourceId == null) {
             return List.of(ImportItemVO.error(rowNo, "资源编号不合法"));
@@ -194,9 +205,13 @@ public class ScheduleImportService {
     // ---------- 展开 ----------
 
     private List<ExpandedSlot> expand(ImportPreviewRequest request, ImportRow row) throws ImportException {
+        if (row == null) throw new ImportException("课程行不能为空");
         long resourceId = requireResourceId(row.resourceId());
         ResourceRecord resource = resources.findById(resourceId);
-        String resourceName = resource == null ? "" : resource.getName();
+        if (resource == null) throw new ImportException("资源不存在");
+        if (!resource.isEnabled()) throw new ImportException("资源已停用，不能导入教学占用");
+        if (teachingReason(row.note()).length() > 500) throw new ImportException("课程说明不能超过500字符");
+        String resourceName = resource.getName();
         List<ExpandedSlot> slots = new ArrayList<>();
 
         if (!request.weekly()) {
@@ -217,15 +232,18 @@ public class ScheduleImportService {
         if (weekday < 1 || weekday > 7) throw new ImportException("星期必须在 1（周一）到 7（周日）之间");
         int periodStart = row.periodStart() == null ? 0 : row.periodStart();
         int periodEnd = row.periodEnd() == null ? 0 : row.periodEnd();
+        if (periodStart < 1 || periodEnd < periodStart) throw new ImportException("节次起止编号不合法");
         ImportConfig.Period startPeriod = config.periodAt(periodStart);
         ImportConfig.Period endPeriod = config.periodAt(periodEnd);
         if (startPeriod == null || endPeriod == null) throw new ImportException("节次编号未在节次表中配置");
         LocalDate firstWeek = config.firstWeekStartDate();
+        if (firstWeek.getDayOfWeek() != java.time.DayOfWeek.MONDAY)
+            throw new ImportException("第一教学周起始日期必须为周一");
 
         for (int week : weeks) {
             LocalDate date = firstWeek.plusDays((long) (week - 1) * 7 + (weekday - 1));
-            LocalDateTime start = LocalDateTime.of(date, LocalTime.parse(startPeriod.startTime(), HM));
-            LocalDateTime end = LocalDateTime.of(date, LocalTime.parse(endPeriod.endTime(), HM));
+            LocalDateTime start = parseTime(date, startPeriod.startTime());
+            LocalDateTime end = parseTime(date, endPeriod.endTime());
             if (!start.isBefore(end)) throw new ImportException("节次起止时间不合法");
             String sourceText = "第" + week + "周 周" + "一二三四五六日".charAt(weekday - 1)
                     + " 第" + periodStart + "-" + periodEnd + "节";
@@ -289,11 +307,15 @@ public class ScheduleImportService {
     private LocalDateTime parseTime(LocalDate date, String raw) throws ImportException {
         if (raw == null || raw.isBlank()) throw new ImportException("开始/结束时间不能为空");
         String value = raw.trim();
-        if (value.contains("T")) {
-            OffsetDateTime parsed = OffsetDateTime.parse(value);
-            return TimeFormats.toLocal(parsed);
+        try {
+            if (value.contains("T")) {
+                OffsetDateTime parsed = OffsetDateTime.parse(value);
+                return TimeFormats.toLocal(parsed);
+            }
+            return LocalDateTime.of(date, LocalTime.parse(value, HM));
+        } catch (java.time.DateTimeException exception) {
+            throw new ImportException("时间格式不合法（应为HH:mm或带时区的日期时间）");
         }
-        return LocalDateTime.of(date, LocalTime.parse(value, HM));
     }
 
     private Set<Integer> parseWeeks(String raw) throws ImportException {
@@ -328,7 +350,7 @@ public class ScheduleImportService {
     }
 
     private int rowNumber(ImportRow row) {
-        return row.rowNumber() == null ? 0 : row.rowNumber();
+        return row == null || row.rowNumber() == null ? 0 : row.rowNumber();
     }
 
     private String teachingReason(String note) {
@@ -365,6 +387,14 @@ public class ScheduleImportService {
     private void requireAdmin() {
         if (!"RESOURCE_ADMIN".equals(users.require().role())) {
             throw new BusinessException(403, "FORBIDDEN", "无权限批量导入课表");
+        }
+    }
+
+    private static void validateRequest(ImportPreviewRequest request) {
+        if (request == null || !("DATE".equalsIgnoreCase(request.importType())
+                || "WEEKLY".equalsIgnoreCase(request.importType()))
+                || request.fileName() == null || request.fileName().isBlank()) {
+            throw new BusinessException(400, "INVALID_ARGUMENT", "请提供DATE/WEEKLY导入类型和源文件名");
         }
     }
 
