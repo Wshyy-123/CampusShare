@@ -1,4 +1,5 @@
 import type {
+  AdminReservation,
   PlaceScanPayload,
   CreateReservationPayload,
   PageData,
@@ -27,6 +28,18 @@ export const reservationsApi = {
   detail(reservationId: string): Promise<Reservation> {
     return request<Reservation>(
       `/reservations/${encodeURIComponent(reservationId)}`,
+    );
+  },
+
+  adminList(params: {
+    location?: string;
+    date?: string;
+    status?: string;
+    page?: number;
+    size?: number;
+  }): Promise<PageData<AdminReservation>> {
+    return request<PageData<AdminReservation>>(
+      `/admin/reservations${queryString(params)}`,
     );
   },
 

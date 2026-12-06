@@ -119,4 +119,46 @@
         ORDER BY res.start_at DESC, res.id DESC
         LIMIT #{size} OFFSET #{offset}
     </select>
+
+    <sql id="adminFilter">
+        <where>
+            <if test="location != null and location != ''">
+                AND r.location LIKE CONCAT('%', #{location}, '%')
+            </if>
+            <if test="from != null">
+                AND res.start_at &gt;= #{from}
+            </if>
+            <if test="to != null">
+                AND res.start_at &lt; #{to}
+            </if>
+            <if test="status != null and status != ''">
+                AND res.status = #{status}
+            </if>
+        </where>
+    </sql>
+
+    <select id="countAdmin" resultType="long">
+        SELECT COUNT(*)
+        FROM reservation res
+        JOIN resource r ON r.id = res.resource_id
+        <include refid="adminFilter"/>
+    </select>
+
+    <select id="listAdmin"
+            resultType="org.campus.campussharebackend.reservation.entity.AdminReservationRow">
+        SELECT
+        <include refid="reservationColumns"/>,
+        r.name AS resource_name,
+        r.resource_type,
+        r.location,
+        r.unit_label,
+        u.account AS user_account,
+        u.display_name AS user_display_name
+        FROM reservation res
+        JOIN resource r ON r.id = res.resource_id
+        JOIN app_user u ON u.id = res.user_id
+        <include refid="adminFilter"/>
+        ORDER BY res.start_at DESC, res.id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
 </mapper>

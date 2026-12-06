@@ -13,7 +13,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
         "org.campus.campussharebackend.resource.mapper",
         "org.campus.campussharebackend.reservation.mapper",
         "org.campus.campussharebackend.schedule.mapper",
-        "org.campus.campussharebackend.schedule.importer.mapper"
+        "org.campus.campussharebackend.schedule.importer.mapper",
+        "org.campus.campussharebackend.integration.mapper"
 })
 public class CampusShareBackendApplication {
 

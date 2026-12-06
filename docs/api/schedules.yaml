@@ -280,7 +280,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ImportConfirmResponse'}
         '400':
-          description: 导入类型或提交编号不合法（INVALID_ARGUMENT）
+          description: 导入类型、源文件名或提交编号不合法（INVALID_ARGUMENT）
         '401':
           description: 未登录（AUTH_REQUIRED）
         '403':
@@ -409,7 +409,7 @@ components:
               endTime: {type: string, example: '08:45'}
     ImportPreviewRequest:
       type: object
-      required: [importType, rows]
+      required: [importType, fileName, rows]
       properties:
         importType: {type: string, enum: [DATE, WEEKLY]}
         fileName: {type: string, maxLength: 255}

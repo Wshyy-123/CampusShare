@@ -1,5 +1,7 @@
 package org.campus.campussharebackend.reservation.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.campus.campussharebackend.auth.CurrentUser;
 import org.campus.campussharebackend.auth.CurrentUserProvider;
 import org.campus.campussharebackend.common.BusinessException;
@@ -9,17 +11,18 @@ import org.campus.campussharebackend.common.TimeFormats;
 import org.campus.campussharebackend.lifecycle.ResourceAvailabilityGuard;
 import org.campus.campussharebackend.lifecycle.SeatArrivalDeadline;
 import org.campus.campussharebackend.reservation.dto.CreateReservationRequest;
+import org.campus.campussharebackend.reservation.entity.AdminReservationRow;
 import org.campus.campussharebackend.reservation.entity.ReservationRecord;
 import org.campus.campussharebackend.reservation.entity.ReservationRow;
 import org.campus.campussharebackend.reservation.mapper.ReservationRepository;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import org.campus.campussharebackend.reservation.vo.AdminReservationVO;
 import org.campus.campussharebackend.reservation.vo.CourseConflictDetails;
 import org.campus.campussharebackend.reservation.vo.ReservationVO;
 import org.campus.campussharebackend.resource.entity.ResourceRecord;
 import org.campus.campussharebackend.resource.mapper.ResourceMapper;
 import java.time.Clock;
 import org.campus.campussharebackend.resource.service.AvailabilityCalculator;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -62,6 +65,9 @@ public class ReservationService {
     @Transactional
     public CreateResult create(CreateReservationRequest request) {
         CurrentUser user = currentUserProvider.require();
+        if ("RESOURCE_ADMIN".equals(user.role())) {
+            throw new BusinessException(403, "FORBIDDEN", "管理员账号不能创建预约");
+        }
         long resourceId = parseResourceId(request.resourceId());
         LocalDateTime start = TimeFormats.toLocal(request.startTime());
         LocalDateTime end = TimeFormats.toLocal(request.endTime());
@@ -165,6 +171,32 @@ public class ReservationService {
     }
 
     @Transactional(readOnly = true)
+    public PageResponse<AdminReservationVO> adminList(String location, LocalDate date, String status,
+                                                      int page, int size) {
+        CurrentUser user = currentUserProvider.require();
+        if (!"RESOURCE_ADMIN".equals(user.role())) {
+            throw new BusinessException(403, "FORBIDDEN", "无权限查询预约总览");
+        }
+        if (page < 1) {
+            throw new BusinessException(400, "INVALID_ARGUMENT", "page 必须从1开始");
+        }
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new BusinessException(400, "INVALID_ARGUMENT", "size 必须在1到100之间");
+        }
+        String normalizedStatus = normalizeStatus(status);
+        String normalizedLocation = location == null || location.isBlank() ? null : location.trim();
+        LocalDateTime from = date == null ? null : date.atStartOfDay();
+        LocalDateTime to = date == null ? null : date.plusDays(1).atStartOfDay();
+        long total = reservationMapper.countAdmin(normalizedLocation, from, to, normalizedStatus);
+        long offset = (long) (page - 1) * size;
+        if (offset >= total) return new PageResponse<>(List.of(), total, page, size);
+        List<AdminReservationVO> items = reservationMapper
+                .listAdmin(normalizedLocation, from, to, normalizedStatus, offset, size)
+                .stream().map(this::toAdminVO).toList();
+        return new PageResponse<>(items, total, page, size);
+    }
+
+    @Transactional(readOnly = true)
     public ReservationVO detail(long reservationId) {
         CurrentUser user = currentUserProvider.require();
         if (reservationId <= 0) {
@@ -248,6 +280,22 @@ public class ReservationService {
                 row.getCancelReason(),
                 TimeFormats.format(row.getCreatedAt()),
                 readCourseConflict(row.getCourseConflictJson()));
+    }
+
+    private AdminReservationVO toAdminVO(AdminReservationRow row) {
+        return new AdminReservationVO(
+                Long.toString(row.getId()),
+                Long.toString(row.getResourceId()),
+                row.getResourceName(),
+                row.getResourceType(),
+                row.getLocation(),
+                row.getUnitLabel(),
+                row.getUserAccount(),
+                row.getUserDisplayName(),
+                TimeFormats.format(row.getStartAt()),
+                TimeFormats.format(row.getEndAt()),
+                row.getStatus(),
+                TimeFormats.format(row.getCreatedAt()));
     }
 
     private ReservationVO toVO(ReservationRecord record, ResourceRecord resource) {

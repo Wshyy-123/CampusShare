@@ -64,16 +64,28 @@ public class ScheduleService {
         requireAdmin();
         long id = parseId(resourceId);
         var start = TimeFormats.toLocal(request.startTime()); var end = TimeFormats.toLocal(request.endTime());
-        validateRange(start, end);
-        var resource = lockResource(id);
-        teachingConflict(id, start, end, null);
-        var record = new BlockRecord();
-        record.setResourceId(id); record.setBlockType("TEACHING"); record.setStartAt(start); record.setEndAt(end);
-        record.setReason(note(request.reason()) == null ? "教学占用" : note(request.reason()));
-        schedules.insertTeachingBlock(record);
-        var result = ScheduleVO.of(record.getId(), id, resource.getName(), "TEACHING", start, end, record.getReason());
+        String reason = note(request.reason()) == null ? "教学占用" : note(request.reason());
+        var result = createTeachingBlockInternal(id, start, end, reason);
         audit("CREATE", null, result);
         return result;
+    }
+
+    /**
+     * XIA-40 数据交换复用入口：不做管理员会话校验，也不写维护审计，
+     * 但校验、资源锁、冲突判断与写入规则和课表管理完全一致。
+     */
+    @Transactional
+    public ScheduleVO createTeachingBlockInternal(long resourceId, LocalDateTime start, LocalDateTime end,
+                                                  String reason) {
+        validateRange(start, end);
+        var resource = lockResource(resourceId);
+        teachingConflict(resourceId, start, end, null);
+        var record = new BlockRecord();
+        record.setResourceId(resourceId); record.setBlockType("TEACHING");
+        record.setStartAt(start); record.setEndAt(end);
+        record.setReason(note(reason) == null ? "教学占用" : note(reason));
+        schedules.insertTeachingBlock(record);
+        return ScheduleVO.of(record.getId(), resourceId, resource.getName(), "TEACHING", start, end, record.getReason());
     }
 
     @Transactional

@@ -180,9 +180,10 @@ class ScheduleImportConflictIntegrationTest extends BookingClockTestBase {
     @Test
     void weeklyOccurrencesKeepTheirSourceAndInvalidRowsDoNotBreakValidRows() throws Exception {
         var day = at(0, 0).toLocalDate();
-        var config = Map.of("firstWeekStartDate", day.toString(), "periods",
+        var monday = day.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+        var config = Map.of("firstWeekStartDate", monday.toString(), "periods",
                 List.of(Map.of("period", 1, "startTime", "10:00", "endTime", "11:00")));
-        var weeklyRow = Map.of("rowNumber", 4, "resourceId", "201", "weeks", "2,1-2", "weekday", 1,
+        var weeklyRow = Map.of("rowNumber", 4, "resourceId", "201", "weeks", "2,1-2", "weekday", day.getDayOfWeek().getValue(),
                 "periodStart", 1, "periodEnd", 1, "note", COURSE);
         long id = insert(1, 201, "weekly-conflict", at(10, 0), at(11, 0), "RESERVED", null);
         var result = data(request("confirm", Map.of("importType", "WEEKLY", "fileName", "周期.csv",

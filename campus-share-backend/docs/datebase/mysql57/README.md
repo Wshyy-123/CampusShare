@@ -6,12 +6,12 @@
 
 | 目的 | 按顺序导入 | 结果 |
 |---|---|---|
-| 日常开发、老师现场演示（默认） | `001_schema.sql` → `002_demo_data.sql` | 4个虚构账号、14个不重复资源（含7间教室）、一周开放及101段占用，预约从空开始 |
-| 完整复现2026-11-17本机数据 | `001_schema.sql` → `snapshot_2026-11-17.sql` | 15资源、19预约及审计/违规历史，原日期、旧重复记录均原样保留 |
+| 日常开发、老师现场演示（默认） | `001_schema.sql` → `002_demo_data.sql` → `010_schedule_import_conflicts.sql` | 4个虚构账号、14个不重复资源（含7间教室）、一周开放及101段占用，预约从空开始 |
+| 完整复现2026-11-17本机数据 | `001_schema.sql` → `snapshot_2026-11-17.sql` → `010_schedule_import_conflicts.sql` | 15资源、19预约及审计/违规历史，原日期、旧重复记录均原样保留 |
 
-两种模式分别导入**新建空库**，不能把两份数据文件叠加。脚本没有DROP/TRUNCATE/DELETE，不负责覆盖旧库。已有数据的开发库按顺序追加缺少的迁移。已应用001—008的库追加009和010，已经执行009的库只追加010。
+两种模式分别导入**新建空库**，不能把两份数据文件叠加。脚本没有DROP/TRUNCATE/DELETE，不负责覆盖旧库。已有数据的开发库只追加缺少的迁移。已应用001—008的库补009课表导入、010课表冲突、011资源元数据和012交换批次。已应用009、011、012的库只补`010_schedule_import_conflicts.sql`。
 
-完整快照只含原项目4个虚构演示账号，未包含本机MySQL账户、连接密码、Session或其他数据库。快照保留绝对日期和全部当前预约历史，包括用于验证的历史记录；它不是每天自动更新的演示数据。旧座位样例的日期和NO_SHOW状态也保留作历史，不代表当前仍能提前预约。旧重复资源#1/#503只保留在快照里，干净初始化版仅保留#1，没有改动本机原库。
+完整快照只含原项目4个虚构演示账号，未包含本机MySQL账户、连接密码、Session或其他数据库。快照保留绝对日期和全部当前预约历史，包括用于验证的历史记录；它不是每天自动更新的演示数据。旧座位样例的日期和NO_SHOW状态也保留作历史，不代表当前仍能提前预约。旧重复资源#1/#503只保留在快照里，干净初始化版仅保留#1，没有改动本机原库。快照中的 `resource` 和 `resource_block` 使用显式列清单，以兼容011新增的资源元数据和009新增的课表来源列。
 
 ## 从空库导入
 
@@ -30,10 +30,9 @@ SOURCE campus-share-backend/docs/datebase/mysql57/002_demo_data.sql;
 SOURCE campus-share-backend/docs/datebase/mysql57/snapshot_2026-11-17.sql;
 ```
 
-完成示例数据或快照的导入后，再执行课表功能的迁移。下列脚本默认选择 `campusshare`，使用自定义库名时请修改临时副本中的 `USE` 语句。
+恢复干净数据或完整快照后，再追加010。脚本默认选择 `campusshare`。自定义库名时，用临时副本把 `USE` 改为该库名，或用 `scripts/mysql57/prepare_legacy.py --database <库名> --output <临时目录>` 生成副本。
 
 ```sql
-SOURCE campus-share-backend/docs/datebase/009_schedule_import.sql;
 SOURCE campus-share-backend/docs/datebase/010_schedule_import_conflicts.sql;
 ```
 
@@ -46,7 +45,7 @@ SELECT resource_type, COUNT(*) FROM resource GROUP BY resource_type;
 SELECT COUNT(*) FROM resource_catalog_guard WHERE id=1;
 ```
 
-升级后共10张表，全部为 InnoDB，guard 行数应为1。原始导出文件的数量及校验值在 `manifest.json`。
+共11张表，全部InnoDB；guard行数应为1。完整数量及文件校验值在`manifest.json`。
 
 ## 启动与协作
 
@@ -58,6 +57,6 @@ SELECT COUNT(*) FROM resource_catalog_guard WHERE id=1;
 
 ## 兼容历史迁移与自动验证
 
-本目录发布的结构和数据以008为基准。新装从此基准导入后按顺序追加课表迁移。需要验证历史升级路径时，`scripts/mysql57/prepare_legacy.py`只生成临时兼容副本，替换5.7不支持的排序规则并设置InnoDB和时区，不修改原文件。
+历史001—008不重写。新装采用本目录包含009、011、012的基线结构和数据，再追加010。需要验证历史升级路径时，`scripts/mysql57/prepare_legacy.py`只生成临时兼容副本，替换5.7不支持的排序规则并设置InnoDB和时区，不修改原文件。
 
-`scripts/mysql57/verify_exports.py`在三个新建隔离库分别验证干净导入、完整快照和编号迁移。三种库升级到010后，检查结构一致、表均为InnoDB、外键完整、原数据数量和资源身份唯一性。它拒绝复用已有库，只清理自己创建的隔离库。MySQL客户端密码通过`MYSQL_PWD`或本机配置提供，脚本中没有连接密码。
+`scripts/mysql57/verify_exports.py`在三个新建隔离库分别验证干净导入、完整快照和001至012迁移，检查表结构一致、全部InnoDB、外键完整、数据数量与资源身份唯一性。它拒绝复用已有库，只清理自己创建的隔离库。MySQL客户端密码通过`MYSQL_PWD`或本机配置提供，脚本中没有连接密码。

@@ -153,4 +153,90 @@ class ScheduleImportIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("AUTH_REQUIRED"));
     }
+
+    @Test
+    void malformedDateTimesAndWeeklyPeriodsAreReportedAsRowErrors() throws Exception {
+        String date = LocalDate.now(ZONE).plusDays(1).toString();
+        var payload = Map.of("importType", "DATE", "fileName", "bad.csv", "rows", List.of(
+                dateRow(2, "101", date, "bad-time", "10:00", "错误时间"),
+                dateRow(3, "101", date, "24:00", "10:00", "非法小时"),
+                dateRow(4, "101", date, "2026-invalidT00", "10:00", "错误日期时间")));
+        mockMvc.perform(post("/api/v1/admin/schedule-imports/preview").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(body(payload)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.summary.error").value(3));
+        var weekly = Map.of("importType", "WEEKLY", "fileName", "bad-week.csv",
+                "config", Map.of("firstWeekStartDate", "2026-09-07", "periods",
+                        List.of(Map.of("period", 1, "startTime", "25:00", "endTime", "26:00"))),
+                "rows", List.of(Map.of("resourceId", "101", "weeks", "1", "weekday", 1,
+                        "periodStart", 1, "periodEnd", 1)));
+        mockMvc.perform(post("/api/v1/admin/schedule-imports/preview").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(body(weekly)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.summary.error").value(1));
+    }
+
+    @Test
+    void confirmRechecksDisabledMissingAndNullRowsWithoutWriting() throws Exception {
+        String date = LocalDate.now(ZONE).plusDays(1).toString();
+        var valid = dateRow(2, "101", date, "14:00", "15:00", "课程");
+        var preview = Map.of("importType", "DATE", "fileName", "test.csv", "rows", List.of(valid));
+        mockMvc.perform(post("/api/v1/admin/schedule-imports/preview").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(body(preview)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.summary.ready").value(1));
+        jdbcTemplate.update("UPDATE resource SET enabled=FALSE WHERE id=101");
+        var confirm = Map.of("importType", "DATE", "fileName", "test.csv", "rows",
+                java.util.Arrays.asList(valid, null, dateRow(4, "999999", date, "14:00", "15:00", "不存在")));
+        mockMvc.perform(post("/api/v1/admin/schedule-imports/confirm").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(body(confirm)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.successCount").value(0))
+                .andExpect(jsonPath("$.data.errorCount").value(3));
+        org.assertj.core.api.Assertions.assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM resource_block", Integer.class)).isZero();
+    }
+
+    @Test
+    void invalidBatchMetadataReturnsBadRequestWithoutCreatingBatch() throws Exception {
+        mockMvc.perform(post("/api/v1/admin/schedule-imports/confirm").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"rows\":[]}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_ARGUMENT"));
+        org.assertj.core.api.Assertions.assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM schedule_import_batch", Integer.class)).isZero();
+    }
+
+    @Test
+    void importWaitsForResourceLockAndRechecksConcurrentDisable() throws Exception {
+        String date = LocalDate.now(ZONE).plusDays(1).toString();
+        String payload = body(Map.of("importType", "DATE", "fileName", "locked.csv", "rows",
+                List.of(dateRow(2, "101", date, "14:00", "15:00", "课程"))));
+        var pool = java.util.concurrent.Executors.newSingleThreadExecutor();
+        var started = new java.util.concurrent.CountDownLatch(1);
+        try (var connection = jdbcTemplate.getDataSource().getConnection()) {
+            connection.setAutoCommit(false);
+            try (var statement = connection.createStatement()) {
+                statement.executeQuery("SELECT id FROM resource WHERE id=101 FOR UPDATE").close();
+                var future = pool.submit(() -> {
+                    started.countDown();
+                    return mockMvc.perform(post("/api/v1/admin/schedule-imports/confirm")
+                            .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                                    .user("admin01").roles("RESOURCE_ADMIN"))
+                            .with(csrf()).contentType(MediaType.APPLICATION_JSON).content(payload))
+                            .andReturn().getResponse();
+                });
+                org.assertj.core.api.Assertions.assertThat(started.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                org.assertj.core.api.Assertions.assertThatThrownBy(() -> future.get(700, java.util.concurrent.TimeUnit.MILLISECONDS))
+                        .isInstanceOf(java.util.concurrent.TimeoutException.class);
+                statement.executeUpdate("UPDATE resource SET enabled=FALSE WHERE id=101");
+                connection.commit();
+                var response = future.get(15, java.util.concurrent.TimeUnit.SECONDS);
+                org.assertj.core.api.Assertions.assertThat(response.getStatus()).isEqualTo(200);
+                org.assertj.core.api.Assertions.assertThat(objectMapper.readTree(response.getContentAsString())
+                        .at("/data/successCount").asInt()).isZero();
+                org.assertj.core.api.Assertions.assertThat(jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM resource_block", Integer.class)).isZero();
+            } finally {
+                connection.rollback();
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
 }

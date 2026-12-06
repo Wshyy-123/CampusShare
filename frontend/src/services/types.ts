@@ -52,6 +52,9 @@ export interface ManagedResource {
   resourceType: string;
   unitLabel: string;
   enabled: boolean;
+  building?: string;
+  area?: string;
+  floor?: number | null;
 }
 export interface ManagedResourceQuery {
   page: number;
@@ -71,6 +74,9 @@ export interface ResourceDraft {
   resourceType: string;
   unitLabel: string;
   enabled: boolean;
+  building?: string;
+  area?: string;
+  floor?: number | null;
 }
 
 export interface DisableResourceResult {

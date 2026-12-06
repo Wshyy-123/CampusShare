@@ -7,6 +7,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.DateTimeException;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -272,7 +273,8 @@ public class ScheduleImportService {
 
     private List<ExpandedSlot> expand(ImportPreviewRequest request, ImportRow row, Map<Long, ResourceRecord> found)
             throws ImportException {
-        Long resourceId = row == null ? null : positiveId(row.resourceId());
+        if (row == null) throw new ImportException("课程行不能为空");
+        Long resourceId = positiveId(row.resourceId());
         if (resourceId == null) throw new ImportException("资源编号不合法");
         var resource = found.get(resourceId);
         if (resource == null) throw new ImportException("资源不存在（编号 " + resourceId + "）");
@@ -293,6 +295,9 @@ public class ScheduleImportService {
         if (config == null || config.firstWeekStartDate() == null) {
             throw new ImportException("周期课表需要配置第一教学周起始日期");
         }
+        if (config.firstWeekStartDate().getDayOfWeek() != DayOfWeek.MONDAY) {
+            throw new ImportException("第一教学周起始日期必须为周一");
+        }
         int weekday = row.weekday() == null ? 0 : row.weekday();
         if (weekday < 1 || weekday > 7) throw new ImportException("星期须在 1 到 7 之间");
         int from = row.periodStart() == null ? 0 : row.periodStart();
@@ -304,11 +309,11 @@ public class ScheduleImportService {
         }
         List<ExpandedSlot> slots = new ArrayList<>();
         try {
+            var start = parsePeriodTime(startPeriod.startTime());
+            var end = parsePeriodTime(endPeriod.endTime());
             for (int week : parseWeeks(row.weeks())) {
                 LocalDate date = config.firstWeekStartDate().plusDays((week - 1L) * 7 + weekday - 1);
                 String source = "第" + week + "周 周" + "一二三四五六日".charAt(weekday - 1) + " 第" + from + "–" + to + "节";
-                LocalTime start = parsePeriodTime(startPeriod.startTime());
-                LocalTime end = parsePeriodTime(endPeriod.endTime());
                 slots.add(slot(row, resource, date.atTime(start), date.atTime(end), note, source));
             }
         } catch (DateTimeException exception) {
@@ -380,11 +385,13 @@ public class ScheduleImportService {
     }
 
     private ImportPreviewRequest normalize(ImportPreviewRequest request) {
-        String type = request.importType() == null ? "" : request.importType().strip().toUpperCase(Locale.ROOT);
-        if (!"DATE".equals(type) && !"WEEKLY".equals(type)) {
-            throw new BusinessException(400, "INVALID_ARGUMENT", "课表导入类型必须为 DATE 或 WEEKLY");
+        if (request == null || !("DATE".equalsIgnoreCase(request.importType())
+                || "WEEKLY".equalsIgnoreCase(request.importType()))
+                || request.fileName() == null || request.fileName().isBlank()) {
+            throw new BusinessException(400, "INVALID_ARGUMENT", "请提供DATE/WEEKLY导入类型和源文件名");
         }
-        String name = request.fileName() == null || request.fileName().isBlank() ? "未命名课表" : request.fileName().strip();
+        String type = request.importType().toUpperCase(Locale.ROOT);
+        String name = request.fileName().strip();
         if (name.codePointCount(0, name.length()) > 255) name = name.substring(0, name.offsetByCodePoints(0, 255));
         return new ImportPreviewRequest(type, name, "WEEKLY".equals(type) ? request.config() : null,
                 request.rows() == null ? List.of() : request.rows(), null);

@@ -1,5 +1,5 @@
 -- MySQL 5.7.26 / InnoDB / utf8mb4. Import into a NEW EMPTY database.
--- Final schema equivalent to historical migrations 001-008. No database is selected here.
+-- Final schema equivalent to historical migrations 001-009 and 011-012. No database is selected here.
 SET NAMES utf8mb4;
 SET time_zone='+08:00';
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
@@ -74,6 +74,9 @@ CREATE TABLE `resource` (
   `resource_type` varchar(50) NOT NULL COMMENT '资源类型：LIBRARY_SEAT, BADMINTON 等',
   `unit_label` varchar(50) NOT NULL DEFAULT '',
   `enabled` tinyint(1) DEFAULT '1' COMMENT '是否启用',
+  `building` varchar(50) DEFAULT NULL COMMENT '所属教学楼/场馆',
+  `area` varchar(50) DEFAULT NULL COMMENT '区域，如东区/西区/靠窗',
+  `floor` int(11) DEFAULT NULL COMMENT '楼层，数值排序',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='资源表';
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -86,6 +89,7 @@ CREATE TABLE `resource_block` (
   `start_at` datetime(3) NOT NULL,
   `end_at` datetime(3) NOT NULL,
   `reason` varchar(500) NOT NULL,
+  `source_batch_id` bigint(20) NULL COMMENT '导入批次编号',
   PRIMARY KEY (`id`),
   KEY `ix_block_resource_time` (`resource_id`,`start_at`,`end_at`),
   CONSTRAINT `fk_block_resource` FOREIGN KEY (`resource_id`) REFERENCES `resource` (`id`)
@@ -133,6 +137,16 @@ CREATE TABLE `resource_schedule_event` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `schedule_exchange_batch` (
+  `batch_id` varchar(64) NOT NULL,
+  `request_hash` varchar(64) NOT NULL,
+  `item_count` int(11) NOT NULL,
+  `created_at` datetime(3) NOT NULL,
+  PRIMARY KEY (`batch_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='课表数据交换幂等批次';
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `violation_record` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `user_id` bigint(20) NOT NULL COMMENT '违规用户ID',
@@ -143,6 +157,25 @@ CREATE TABLE `violation_record` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_violation_reservation_type` (`reservation_id`,`violation_type`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='违规记录表';
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `schedule_import_batch` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `import_type` varchar(16) NOT NULL COMMENT 'DATE 按日期 / WEEKLY 按教学周',
+  `file_name` varchar(255) NOT NULL COMMENT '源文件名',
+  `config_json` longtext NULL COMMENT '学期配置快照',
+  `operator_id` bigint(20) NOT NULL COMMENT '操作管理员',
+  `operator_name` varchar(50) NULL COMMENT '操作管理员显示名',
+  `status` varchar(16) NOT NULL DEFAULT 'CONFIRMED',
+  `success_count` int(11) NOT NULL DEFAULT 0,
+  `error_count` int(11) NOT NULL DEFAULT 0,
+  `pending_count` int(11) NOT NULL DEFAULT 0,
+  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `confirmed_at` datetime(3) NULL,
+  PRIMARY KEY (`id`),
+  KEY `ix_import_batch_operator` (`operator_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='课表导入批次';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;

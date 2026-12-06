@@ -108,6 +108,9 @@ export function resourceToSpace(value: Resource, variant = 1): Space {
     name: value.name,
     code: value.unitLabel || value.resourceId,
     location: value.location,
+    building: value.building ?? undefined,
+    area: value.area ?? undefined,
+    floor: value.floor ?? undefined,
     kind: kinds[value.resourceType]!,
     resourceType: value.resourceType,
     tags: value.unitLabel ? [value.unitLabel] : [],
@@ -135,6 +138,9 @@ function managedResource(value: Resource): ManagedResource {
     resourceType: value.resourceType,
     unitLabel: value.unitLabel,
     enabled: value.enabled,
+    building: value.building ?? undefined,
+    area: value.area ?? undefined,
+    floor: value.floor ?? undefined,
   };
 }
 
@@ -490,6 +496,9 @@ export function createApiCampusService(
       resourceType: draft.resourceType,
       unitLabel: draft.unitLabel,
       enabled: draft.enabled,
+      building: draft.building,
+      area: draft.area,
+      floor: draft.floor ?? null,
     };
     let value: Resource;
     if (resourceId === null) {

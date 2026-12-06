@@ -42,4 +42,17 @@ public interface ReservationRepository {
                                   @Param("to") LocalDateTime to,
                                   @Param("offset") long offset,
                                   @Param("size") int size);
+
+    long countAdmin(@Param("location") String location,
+                    @Param("from") LocalDateTime from,
+                    @Param("to") LocalDateTime to,
+                    @Param("status") String status);
+
+    List<org.campus.campussharebackend.reservation.entity.AdminReservationRow> listAdmin(
+            @Param("location") String location,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to,
+            @Param("status") String status,
+            @Param("offset") long offset,
+            @Param("size") int size);
 }

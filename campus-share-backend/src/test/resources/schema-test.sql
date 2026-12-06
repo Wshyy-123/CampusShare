@@ -1,5 +1,6 @@
 -- 隔离测试夹具：H2(MySQL 模式) 与 MySQL 5.7.26 均可执行。
 -- 不创建/切换数据库，避免影响共享库；测试库由 CI 或本地环境准备。
+DROP TABLE IF EXISTS schedule_exchange_batch;
 DROP TABLE IF EXISTS resource_schedule_event;
 DROP TABLE IF EXISTS violation_record;
 DROP TABLE IF EXISTS reservation_event;
@@ -26,7 +27,17 @@ CREATE TABLE resource (
     location VARCHAR(100) NOT NULL,
     resource_type VARCHAR(32) NOT NULL,
     unit_label VARCHAR(50) NOT NULL,
-    enabled BOOLEAN NOT NULL DEFAULT TRUE
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    building VARCHAR(50) NULL,
+    area VARCHAR(50) NULL,
+    floor INT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE schedule_exchange_batch (
+    batch_id VARCHAR(64) NOT NULL PRIMARY KEY,
+    request_hash VARCHAR(64) NOT NULL,
+    item_count INT NOT NULL,
+    created_at DATETIME(3) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE resource_catalog_guard (id INT NOT NULL PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -2,7 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { useCampus } from "../composables/useCampus";
 import type { ImportConfirmPayload, ImportConfirmResult, ImportPreviewRequestPayload, ImportPreviewResult, ImportRowPayload } from "../types/api";
-import { localDate } from "../utils/presentation";
+import { dateAfter, localDate } from "../utils/presentation";
 import { parseImportFile, type ImportFileRow } from "../utils/importFile";
 import AppIcon from "./common/AppIcon.vue";
 import ScheduleImportResults from "./ScheduleImportResults.vue";
@@ -21,7 +21,8 @@ const busy = ref<"file" | "preview" | "confirm" | "batch" | null>(null);
 const error = ref("");
 const refreshWarning = ref("");
 const batchId = ref("");
-const firstWeekStart = ref(localDate());
+const todayWeekday = new Date(`${localDate()}T12:00:00Z`).getUTCDay();
+const firstWeekStart = ref(dateAfter(-((todayWeekday + 6) % 7)));
 const periods = ref([
   { period: 1, startTime: "08:00", endTime: "08:45" },
   { period: 2, startTime: "08:55", endTime: "09:40" },
@@ -242,7 +243,7 @@ defineExpose({ open });
             </label>
           </div>
           <template v-if="importType === 'WEEKLY'">
-            <label class="form-field">第一教学周起始日期<input v-model="firstWeekStart" type="date" class="input" /></label>
+            <label class="form-field">第一教学周周一<input v-model="firstWeekStart" type="date" class="input" /></label>
             <details class="period-setting">
               <summary>节次起止时间表</summary>
               <div v-for="period in periods" :key="period.period" class="period-row">
