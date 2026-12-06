@@ -195,7 +195,14 @@ onMounted(refresh);
       <AppIcon name="info" :size="17" />开放安排与教学占用由时段管理维护。
     </div>
   </form>
-  <div class="table-wrap panel">
+  <div v-if="loading" class="panel empty-state" role="status">正在读取资源列表…</div>
+  <p v-else-if="failed" class="panel empty-state" role="alert">
+    资源列表加载失败，请检查登录状态或接口后重试。
+  </p>
+  <p v-else-if="!items.length" class="panel empty-state">
+    没有匹配的资源。可新增一条，或调整筛选条件。
+  </p>
+  <div v-else class="table-wrap panel" role="region" aria-label="管理资源列表" tabindex="0">
     <table class="schedule-table">
       <thead>
         <tr>
@@ -225,15 +232,6 @@ onMounted(refresh);
             <button class="button secondary" @click="openEdit(item)">
               编辑
             </button>
-          </td>
-        </tr>
-        <tr v-if="!items.length">
-          <td colspan="5" class="table-empty">
-            {{
-              failed
-                ? "资源列表加载失败，请检查登录状态或接口后重试。"
-                : "没有匹配的资源。可新增一条，或调整筛选条件。"
-            }}
           </td>
         </tr>
       </tbody>

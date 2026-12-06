@@ -29,6 +29,7 @@ function onDisabled(result: DisableResourceResult, selectedDate: string) {
 }
 const submitting = ref(false);
 const loading = ref(false);
+const loadError = ref("");
 const error = ref("");
 const date = ref(localDate());
 const resourceFilter = ref("");
@@ -68,12 +69,21 @@ const records = computed(() =>
   }),
 );
 
+let loadSequence = 0;
 async function refresh() {
+  const sequence = ++loadSequence;
   loading.value = true;
-  error.value = "";
-  if (!(await loadSchedules(date.value, resourceFilter.value || undefined)))
-    error.value = state.error;
+  loadError.value = "";
+  const ok = await loadSchedules(date.value, resourceFilter.value || undefined);
+  if (sequence !== loadSequence) return;
+  if (!ok) loadError.value = "时段列表加载失败，请重试。";
   loading.value = false;
+}
+
+function scheduleTime(record: Schedule) {
+  const start = formatDateTime(record.startTime);
+  const end = formatDateTime(record.endTime);
+  return `${start}—${start.slice(0, 10) === end.slice(0, 10) ? end.slice(11) : end}`;
 }
 
 onMounted(refresh);
@@ -240,7 +250,15 @@ const importDialog = ref<InstanceType<typeof ScheduleImportDialog> | null>(null)
       />开放时间与教学占用会与系统预约联合判断可约时段。
     </div>
   </div>
-  <div class="table-wrap panel">
+  <div v-if="loading" class="panel empty-state" role="status">正在读取时段安排…</div>
+  <div v-else-if="loadError" class="panel empty-state" role="alert">
+    <p>{{ loadError }}</p>
+    <button class="button secondary" @click="refresh">重新加载</button>
+  </div>
+  <p v-else-if="!records.length" class="panel empty-state">
+    所选日期与资源没有时段安排。可由资源管理员新增开放时间或教学占用。
+  </p>
+  <div v-else class="table-wrap panel" role="region" aria-label="时段安排列表" tabindex="0">
     <table class="schedule-table">
       <thead>
         <tr>
@@ -265,11 +283,7 @@ const importDialog = ref<InstanceType<typeof ScheduleImportDialog> | null>(null)
               typeLabels[record.type]
             }}</span>
           </td>
-          <td class="tabular">
-            {{ formatDateTime(record.startTime) }}—{{
-              record.endTime.slice(11, 16)
-            }}
-          </td>
+          <td class="tabular">{{ scheduleTime(record) }}</td>
           <td>{{ record.note }}</td>
           <td v-if="canWrite" class="table-actions">
             <span
@@ -291,11 +305,6 @@ const importDialog = ref<InstanceType<typeof ScheduleImportDialog> | null>(null)
             >
               删除
             </button>
-          </td>
-        </tr>
-        <tr v-if="!records.length">
-          <td :colspan="canWrite ? 5 : 4" class="table-empty">
-            所选日期与资源没有时段安排。可由资源管理员新增开放时间或教学占用。
           </td>
         </tr>
       </tbody>

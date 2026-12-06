@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { cancelReasonLabel } from "../utils/presentation";
+import { cancelReasonLabel, stateLabels } from "../utils/presentation";
 
 const props = defineProps<{
   status: string;
@@ -15,7 +15,9 @@ const label = computed(() => {
     if (props.resourceType) return "已预约 · 待签到";
     return "已预约";
   }
-  if (props.status === "CHECKED_IN") return "已确认到馆";
+  if (props.status === "CHECKED_IN") {
+    return props.resourceType === "LIBRARY_SEAT" ? "已确认到馆" : stateLabels.CHECKED_IN;
+  }
   if (props.status === "COMPLETED") return "已完成";
   if (props.status === "CANCELLED") {
     const reason = cancelReasonLabel(props.cancelReason);

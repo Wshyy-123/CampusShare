@@ -96,6 +96,12 @@ try {
   for (const [cancelReason, label] of [["RESOURCE_DISABLED", "资源停用"], ["NO_SHOW", "未到超时"]]) {
     assert.ok((await renderToString(createSSRApp({ render: () => h(Badge, { status: "CANCELLED", cancelReason }) }))).includes(label));
   }
+  for (const [resourceType, label] of [["LIBRARY_SEAT", "已确认到馆"], ["CLASSROOM", "使用中"]]) {
+    const app = createSSRApp({
+      render: () => h(Badge, { status: "CHECKED_IN", resourceType }),
+    });
+    assert.ok((await renderToString(app)).includes(label));
+  }
   refreshFails = true;
   await service.disableResource(resourceId, period.startTime, period.endTime, "检修");
   assert.match(service.state.error, /停用已成功.*刷新失败/);
@@ -106,7 +112,7 @@ try {
   await assert.rejects(service.disableResource(resourceId, period.startTime, period.endTime, "检修"));
   assert.equal(service.state.ready, false);
   assert.equal(service.state.bookings.length, 0);
-  console.log("PASS: disable POST, shared CSRF, opaque IDs, errors, stale-query refresh, cancellation labels and auth clearing");
+  console.log("PASS: disable POST, shared CSRF, opaque IDs, errors, stale-query refresh, reservation status labels and auth clearing");
 } finally {
   Date.now = originalNow;
   globalThis.fetch = originalFetch;
