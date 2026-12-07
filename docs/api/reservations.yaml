@@ -279,8 +279,26 @@ components:
         cancelReason:
           type: string
           nullable: true
-          enum: [USER_CANCEL, NO_SHOW, RESOURCE_DISABLED, null]
+          enum: [USER_CANCEL, NO_SHOW, RESOURCE_DISABLED, COURSE_CONFLICT, null]
         createdAt: {type: string, format: date-time}
+        courseConflict:
+          type: object
+          nullable: true
+          description: 本人预约详情返回的课程冲突取消快照。其他原因和列表可为 null。
+          properties:
+            resourceId: {type: string}
+            resourceName: {type: string}
+            reservationStartAt: {type: string, format: date-time}
+            reservationEndAt: {type: string, format: date-time}
+            courseStartAt: {type: string, format: date-time}
+            courseEndAt: {type: string, format: date-time}
+            scheduleId: {type: string}
+            batchId: {type: string}
+            fileName: {type: string}
+            importType: {type: string, enum: [DATE, WEEKLY]}
+            rowNumber: {type: integer}
+            expandedFrom: {type: string, nullable: true}
+            courseNote: {type: string}
     ReservationPage:
       type: object
       required: [items, total, page, size]

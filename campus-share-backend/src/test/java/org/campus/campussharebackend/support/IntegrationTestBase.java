@@ -40,6 +40,7 @@ public abstract class IntegrationTestBase {
         jdbcTemplate.update("DELETE FROM reservation_event");
         jdbcTemplate.update("DELETE FROM reservation");
         jdbcTemplate.update("DELETE FROM resource_block");
+        jdbcTemplate.update("DELETE FROM schedule_import_batch");
         jdbcTemplate.update("DELETE FROM resource_opening");
         jdbcTemplate.update("UPDATE resource SET enabled = TRUE");
         seedOpenings();

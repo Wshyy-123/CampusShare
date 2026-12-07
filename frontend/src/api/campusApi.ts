@@ -20,7 +20,9 @@ import type {
   ScheduleUpdatePayload,
   ImportPreviewRequestPayload,
   ImportPreviewResult,
+  ImportConfirmPayload,
   ImportConfirmResult,
+  ImportBatch,
 } from "../types/api";
 import type { Booking, Space, SpaceKind } from "../types/campus";
 import type {
@@ -660,16 +662,29 @@ export function createApiCampusService(
   async function previewScheduleImport(
     payload: ImportPreviewRequestPayload,
   ): Promise<ImportPreviewResult> {
-    return schedulesApi.previewImport(payload);
+    const version = epoch;
+    const result = await schedulesApi.previewImport(payload);
+    current(version);
+    return result;
   }
   async function confirmScheduleImport(
-    payload: ImportPreviewRequestPayload,
+    payload: ImportConfirmPayload,
   ): Promise<ImportConfirmResult> {
     const version = epoch;
     const result = await schedulesApi.confirmImport(payload);
     current(version);
-    await refreshAfterWrite(version);
-    notify("课表已导入并写入教学占用。");
+    if (result.successCount > 0 || result.items.some((row) =>
+      row.affectedReservations.some((booking) => booking.status === "CANCELLED"),
+    )) {
+      await refreshAfterWrite(version);
+    }
+    return result;
+  }
+  async function loadScheduleImportBatch(batchId: string): Promise<ImportBatch> {
+    id(batchId);
+    const version = epoch;
+    const result = await schedulesApi.importBatch(batchId);
+    current(version);
     return result;
   }
   async function reservationAction(
@@ -738,6 +753,7 @@ export function createApiCampusService(
     deleteSchedule,
     previewScheduleImport,
     confirmScheduleImport,
+    loadScheduleImportBatch,
     addOccupancy: async () => {
       throw new HttpError(
         "NOT_IMPLEMENTED",

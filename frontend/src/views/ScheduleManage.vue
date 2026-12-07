@@ -2,18 +2,12 @@
 import { computed, ref, watch, onMounted } from "vue";
 import AppIcon from "../components/common/AppIcon.vue";
 import ResourceDisableDialog from "../components/ResourceDisableDialog.vue";
+import ScheduleImportDialog from "../components/ScheduleImportDialog.vue";
 import type { DisableResourceResult } from "../services/types";
 import { localDate, formatDateTime } from "../utils/presentation";
 import { useCampus } from "../composables/useCampus";
 import { authState } from "../stores/auth";
 import type { Schedule, ScheduleType } from "../types/api";
-import type {
-  ImportPreviewRequestPayload,
-  ImportPreviewResult,
-  ImportRowPayload,
-} from "../types/api";
-import { parseImportFile } from "../utils/importFile";
-
 const {
   state,
   isDemo,
@@ -21,8 +15,6 @@ const {
   createSchedule,
   updateSchedule,
   deleteSchedule,
-  previewScheduleImport,
-  confirmScheduleImport,
 } = useCampus();
 const spaces = computed(() => state.resources);
 const disableDialog = ref<InstanceType<typeof ResourceDisableDialog> | null>(
@@ -37,6 +29,7 @@ function onDisabled(result: DisableResourceResult, selectedDate: string) {
 }
 const submitting = ref(false);
 const loading = ref(false);
+const loadError = ref("");
 const error = ref("");
 const date = ref(localDate());
 const resourceFilter = ref("");
@@ -76,12 +69,21 @@ const records = computed(() =>
   }),
 );
 
+let loadSequence = 0;
 async function refresh() {
+  const sequence = ++loadSequence;
   loading.value = true;
-  error.value = "";
-  if (!(await loadSchedules(date.value, resourceFilter.value || undefined)))
-    error.value = state.error;
+  loadError.value = "";
+  const ok = await loadSchedules(date.value, resourceFilter.value || undefined);
+  if (sequence !== loadSequence) return;
+  if (!ok) loadError.value = "时段列表加载失败，请重试。";
   loading.value = false;
+}
+
+function scheduleTime(record: Schedule) {
+  const start = formatDateTime(record.startTime);
+  const end = formatDateTime(record.endTime);
+  return `${start}—${start.slice(0, 10) === end.slice(0, 10) ? end.slice(11) : end}`;
 }
 
 onMounted(refresh);
@@ -180,115 +182,7 @@ async function remove(record: Schedule) {
   if (ok) await refresh();
 }
 
-// ===== 课表批量导入 S2-03 / S2-04 =====
-const importDialog = ref<HTMLDialogElement | null>(null);
-const importType = ref<"DATE" | "WEEKLY">("DATE");
-const importFileName = ref("");
-const importRows = ref<ImportRowPayload[]>([]);
-const previewResult = ref<ImportPreviewResult | null>(null);
-const importing = ref(false);
-const importError = ref("");
-const firstWeekStart = ref(localDate());
-const periodRows = ref([
-  { period: 1, startTime: "08:00", endTime: "08:45" },
-  { period: 2, startTime: "08:55", endTime: "09:40" },
-  { period: 3, startTime: "10:00", endTime: "10:45" },
-  { period: 4, startTime: "10:55", endTime: "11:40" },
-  { period: 5, startTime: "14:00", endTime: "14:45" },
-]);
-
-function openImport() {
-  importError.value = "";
-  importFileName.value = "";
-  importRows.value = [];
-  previewResult.value = null;
-  importDialog.value?.showModal();
-}
-
-function closeImport() {
-  importDialog.value?.close();
-}
-
-function mapRows(table: string[][]): ImportRowPayload[] {
-  // 第 0 行为表头，数据行从第 2 行（1 起）计数，便于错误定位
-  return table
-    .slice(1)
-    .map((cells, index) => {
-      const rowNumber = index + 2;
-      const [resourceId, col2, col3, col4, col5, col6] = cells.map((c) =>
-        (c ?? "").trim(),
-      );
-      if (importType.value === "WEEKLY") {
-        return {
-          rowNumber,
-          resourceId,
-          weeks: col2,
-          weekday: Number(col3) || undefined,
-          periodStart: Number(col4) || undefined,
-          periodEnd: Number(col5) || undefined,
-          note: col6,
-        };
-      }
-      return {
-        rowNumber,
-        resourceId,
-        date: col2,
-        startTime: col3,
-        endTime: col4,
-        note: col5,
-      };
-    })
-    .filter((row) => row.resourceId !== "");
-}
-
-async function onImportFile(e: Event) {
-  const file = (e.target as HTMLInputElement).files?.[0];
-  if (!file) return;
-  importError.value = "";
-  importFileName.value = file.name;
-  try {
-    const table = await parseImportFile(file);
-    importRows.value = mapRows(table);
-    await runPreview();
-  } catch (err) {
-    importError.value = err instanceof Error ? err.message : "文件解析失败";
-  }
-}
-
-function buildPayload(): ImportPreviewRequestPayload {
-  return {
-    importType: importType.value,
-    fileName: importFileName.value,
-    config:
-      importType.value === "WEEKLY"
-        ? { firstWeekStartDate: firstWeekStart.value, periods: periodRows.value }
-        : undefined,
-    rows: importRows.value,
-  };
-}
-
-async function runPreview() {
-  if (!previewScheduleImport) return;
-  const result = await previewScheduleImport(buildPayload());
-  previewResult.value = result ?? null;
-}
-
-async function runConfirm() {
-  if (!confirmScheduleImport || importing.value) return;
-  importing.value = true;
-  importError.value = "";
-  try {
-    const result = await confirmScheduleImport(buildPayload());
-    if (result) {
-      closeImport();
-      await refresh();
-    } else {
-      importError.value = "导入未成功，请检查后重试。";
-    }
-  } finally {
-    importing.value = false;
-  }
-}
+const importDialog = ref<InstanceType<typeof ScheduleImportDialog> | null>(null);
 </script>
 
 <template>
@@ -318,8 +212,8 @@ async function runConfirm() {
       </button>
       <button
         class="button secondary"
-        :disabled="!canWrite"
-        @click="openImport"
+        :disabled="!canWrite || isDemo || !state.ready"
+        @click="importDialog?.open()"
       >
         <AppIcon name="plus" :size="18" />批量导入课表
       </button>
@@ -356,7 +250,15 @@ async function runConfirm() {
       />开放时间与教学占用会与系统预约联合判断可约时段。
     </div>
   </div>
-  <div class="table-wrap panel">
+  <div v-if="loading" class="panel empty-state" role="status">正在读取时段安排…</div>
+  <div v-else-if="loadError" class="panel empty-state" role="alert">
+    <p>{{ loadError }}</p>
+    <button class="button secondary" @click="refresh">重新加载</button>
+  </div>
+  <p v-else-if="!records.length" class="panel empty-state">
+    所选日期与资源没有时段安排。可由资源管理员新增开放时间或教学占用。
+  </p>
+  <div v-else class="table-wrap panel" role="region" aria-label="时段安排列表" tabindex="0">
     <table class="schedule-table">
       <thead>
         <tr>
@@ -381,11 +283,7 @@ async function runConfirm() {
               typeLabels[record.type]
             }}</span>
           </td>
-          <td class="tabular">
-            {{ formatDateTime(record.startTime) }}—{{
-              record.endTime.slice(11, 16)
-            }}
-          </td>
+          <td class="tabular">{{ scheduleTime(record) }}</td>
           <td>{{ record.note }}</td>
           <td v-if="canWrite" class="table-actions">
             <span
@@ -407,11 +305,6 @@ async function runConfirm() {
             >
               删除
             </button>
-          </td>
-        </tr>
-        <tr v-if="!records.length">
-          <td :colspan="canWrite ? 5 : 4" class="table-empty">
-            所选日期与资源没有时段安排。可由资源管理员新增开放时间或教学占用。
           </td>
         </tr>
       </tbody>
@@ -531,147 +424,12 @@ async function runConfirm() {
     </form>
   </dialog>
 
-  <dialog ref="importDialog" class="modal" aria-labelledby="import-title">
-    <form @submit.prevent="runConfirm">
-      <div class="modal-heading">
-        <div>
-          <span class="eyebrow">IMPORT TIMETABLE</span>
-          <h2 id="import-title">批量导入课表</h2>
-        </div>
-        <button
-          type="button"
-          class="icon-button"
-          aria-label="关闭导入"
-          @click="closeImport"
-        >
-          <AppIcon name="close" />
-        </button>
-      </div>
-
-      <div class="form-columns">
-        <label class="form-field"
-          >导入类型
-          <select v-model="importType" class="input">
-            <option value="DATE">按具体日期导入</option>
-            <option value="WEEKLY">按教学周周期导入</option>
-          </select></label
-        >
-        <label class="form-field"
-          >选择文件
-          <input type="file" accept=".csv,.xlsx,.xls" @change="onImportFile"
-        /></label>
-      </div>
-
-      <div v-if="importType === 'WEEKLY'" class="form-columns">
-        <label class="form-field"
-          >第一教学周起始日期
-          <input v-model="firstWeekStart" type="date" class="input" /></label
-        >
-      </div>
-      <details v-if="importType === 'WEEKLY'" class="period-setting">
-        <summary>节次起止时间表</summary>
-        <table class="period-table">
-          <thead>
-            <tr><th>节次</th><th>开始</th><th>结束</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="period in periodRows" :key="period.period">
-              <td>第{{ period.period }}节</td>
-              <td><input v-model="period.startTime" type="time" class="input" /></td>
-              <td><input v-model="period.endTime" type="time" class="input" /></td>
-            </tr>
-          </tbody>
-        </table>
-      </details>
-
-      <div v-if="previewResult" class="import-summary panel">
-        <span>共 {{ previewResult.summary.total }} 条</span>
-        <span class="status-ready">可导入 {{ previewResult.summary.ready }}</span>
-        <span class="status-error">错误 {{ previewResult.summary.error }}</span>
-        <span class="status-pending">待处理 {{ previewResult.summary.pending }}</span>
-      </div>
-
-      <div v-if="previewResult" class="table-wrap panel import-preview">
-        <table class="schedule-table">
-          <thead>
-            <tr>
-              <th>行号</th>
-              <th>资源</th>
-              <th>时段</th>
-              <th>状态</th>
-              <th>说明 / 原因</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="item in previewResult.items" :key="`${item.rowNumber}-${item.startAt}`">
-              <td class="tabular">{{ item.rowNumber }}</td>
-              <td>
-                <strong>{{ item.resourceName || "—" }}</strong>
-                <small>{{ item.resourceId }}</small>
-              </td>
-              <td class="tabular">
-                <template v-if="item.startAt">{{ formatDateTime(item.startAt) }}</template>
-                <template v-else>—</template>
-              </td>
-              <td>
-                <span class="type-tag" :class="item.status.toLowerCase()">{{
-                  item.status
-                }}</span>
-              </td>
-              <td class="import-reason">
-                <span v-if="item.reason">{{ item.reason }}</span>
-                <small v-if="item.expandedFrom">{{ item.expandedFrom }}</small>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <p v-if="importError" class="error-message" role="alert">{{ importError }}</p>
-      <div class="modal-actions">
-        <button class="button secondary" type="button" @click="closeImport">
-          取消
-        </button>
-        <button
-          class="button primary"
-          type="submit"
-          :disabled="importing || !previewResult || previewResult.summary.ready === 0"
-        >
-          {{ importing ? "正在导入…" : "确认导入" }}
-        </button>
-      </div>
-    </form>
-  </dialog>
+  <ScheduleImportDialog ref="importDialog" @imported="refresh" />
 </template>
 
 <style scoped>
 .disable-result {
   padding: 14px 18px;
   line-height: 1.7;
-}
-.import-summary {
-  display: flex;
-  gap: 18px;
-  padding: 12px 16px;
-  margin: 12px 0;
-  flex-wrap: wrap;
-}
-.status-ready { color: var(--color-success, #1f8a4c); }
-.status-error { color: var(--color-danger, #c0392b); }
-.status-pending { color: var(--color-warning, #b8860b); }
-.import-preview {
-  max-height: 280px;
-  overflow: auto;
-}
-.import-reason small {
-  display: block;
-  color: var(--color-muted, #666);
-}
-.period-setting { margin: 10px 0; }
-.period-table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-.period-table th,
-.period-table td {
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
 }
 </style>

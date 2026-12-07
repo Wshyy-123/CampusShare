@@ -11,6 +11,17 @@ export const stateLabels = {
   CANCELLED: "已取消",
 };
 
+const cancellationLabels: Record<string, string> = {
+  USER_CANCEL: "本人取消",
+  NO_SHOW: "未到超时",
+  RESOURCE_DISABLED: "资源停用",
+  COURSE_CONFLICT: "课程冲突",
+};
+
+export function cancelReasonLabel(reason: string | null | undefined): string | undefined {
+  return reason && Object.hasOwn(cancellationLabels, reason) ? cancellationLabels[reason] : undefined;
+}
+
 export function localDate(date = new Date()): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Shanghai",

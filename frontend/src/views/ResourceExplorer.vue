@@ -131,6 +131,9 @@ const seatMapGroups = computed(() => {
 });
 const selectedSpace = ref<Space | null>(null);
 const chosenHour = ref<number | null>(null);
+const detailLoading = ref(false);
+const detailError = ref("");
+let detailRequest = 0;
 const placeCode = ref<InstanceType<typeof PlaceCodeDialog> | null>(null);
 const detailDialog = ref<HTMLDialogElement | null>(null);
 const grid = ref<HTMLElement | null>(null);
@@ -235,11 +238,21 @@ function scrollToSpaces() {
     block: "start",
   });
 }
-async function openDetail(space: Space) {
-  if (!(await loadAvailability(space.id, date.value))) return;
+async function loadDetail() {
+  if (!selectedSpace.value) return;
+  const request = ++detailRequest;
+  detailLoading.value = true;
+  detailError.value = "";
+  const ok = await loadAvailability(selectedSpace.value.id, date.value);
+  if (request !== detailRequest) return;
+  if (!ok) detailError.value = "场地时段加载失败，请重试。";
+  detailLoading.value = false;
+}
+function openDetail(space: Space) {
   selectedSpace.value = space;
   chosenHour.value = null;
   detailDialog.value?.showModal();
+  void loadDetail();
 }
 async function makeReservation() {
   if (isAdmin.value || !selectedSpace.value || chosenHour.value === null)
@@ -443,12 +456,14 @@ function freeLabel(space: Space) {
       <div v-if="selectedKind === 'LIBRARY_SEAT'" class="view-switch">
         <button
           :class="{ active: viewMode === 'list' }"
+          :aria-pressed="viewMode === 'list'"
           @click="viewMode = 'list'"
         >
           列表
         </button>
         <button
           :class="{ active: viewMode === 'seatmap' }"
+          :aria-pressed="viewMode === 'seatmap'"
           @click="viewMode = 'seatmap'"
         >
           座位图
@@ -614,6 +629,13 @@ function freeLabel(space: Space) {
           <AppIcon name="close" />
         </button>
       </div>
+    </template>
+    <p v-if="detailLoading" class="empty-state" role="status">正在读取场地时段…</p>
+    <div v-else-if="detailError" class="empty-state" role="alert">
+      <p>{{ detailError }}</p>
+      <button class="button secondary" @click="loadDetail">重新加载</button>
+    </div>
+    <template v-else-if="selectedSpace">
       <div class="detail-date">
         <label for="detail-date">查看日期</label
         ><input
@@ -784,7 +806,7 @@ function freeLabel(space: Space) {
 }
 .view-switch {
   display: inline-flex;
-  border: 1px solid var(--line, #d0d5dd);
+  border: 1px solid var(--border);
   border-radius: 999px;
   overflow: hidden;
   margin-left: auto;
@@ -796,8 +818,8 @@ function freeLabel(space: Space) {
   cursor: pointer;
 }
 .view-switch button.active {
-  background: var(--accent, #2563eb);
-  color: #fff;
+  background: var(--accent);
+  color: #1a281b;
 }
 .unit-label {
   margin-left: 0.6rem;
@@ -823,10 +845,14 @@ function freeLabel(space: Space) {
   gap: 0.2rem;
   text-align: left;
   padding: 0.6rem 0.7rem;
-  border: 1px solid var(--line, #d0d5dd);
+  border: 1px solid var(--border);
   border-radius: 0.6rem;
-  background: #fff;
+  background: var(--surface-raised);
+  color: var(--text);
   cursor: pointer;
+}
+.seat-chip:hover {
+  border-color: var(--accent);
 }
 .seat-chip span {
   color: var(--muted, #667085);

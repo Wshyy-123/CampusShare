@@ -9,7 +9,9 @@ import type {
   CardSwipePayload,
   ImportPreviewRequestPayload,
   ImportPreviewResult,
+  ImportConfirmPayload,
   ImportConfirmResult,
+  ImportBatch,
 } from "../types/api";
 import type { Booking, Occupancy, Space } from "../types/campus";
 
@@ -127,9 +129,8 @@ export interface CampusService {
   previewScheduleImport(
     payload: ImportPreviewRequestPayload,
   ): Promise<ImportPreviewResult>;
-  confirmScheduleImport(
-    payload: ImportPreviewRequestPayload,
-  ): Promise<ImportConfirmResult>;
+  confirmScheduleImport(payload: ImportConfirmPayload): Promise<ImportConfirmResult>;
+  loadScheduleImportBatch(batchId: string): Promise<ImportBatch>;
   addOccupancy(
     resourceId: string,
     date: string,

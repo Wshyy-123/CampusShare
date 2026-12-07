@@ -63,6 +63,8 @@ CREATE TABLE resource_block (
     CONSTRAINT fk_test_block_resource FOREIGN KEY (resource_id) REFERENCES resource (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE INDEX ix_test_block_resource_time ON resource_block (resource_id, start_at, end_at);
+
 CREATE TABLE reservation (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     user_id BIGINT NOT NULL,
@@ -94,6 +96,7 @@ CREATE TABLE reservation_event (
     occurred_at DATETIME(3) NOT NULL,
     request_id VARCHAR(64) NOT NULL,
     reason VARCHAR(500) NOT NULL,
+    detail_json LONGTEXT NULL,
     CONSTRAINT fk_test_event_reservation FOREIGN KEY (reservation_id) REFERENCES reservation (id),
     CONSTRAINT fk_test_event_operator FOREIGN KEY (operator_id) REFERENCES app_user (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -136,5 +139,9 @@ CREATE TABLE schedule_import_batch (
     error_count INT NOT NULL DEFAULT 0,
     pending_count INT NOT NULL DEFAULT 0,
     created_at DATETIME(3) NOT NULL,
-    confirmed_at DATETIME(3) NULL
+    confirmed_at DATETIME(3) NULL,
+    client_request_id VARCHAR(100) NULL,
+    request_hash CHAR(64) NULL,
+    result_json LONGTEXT NULL,
+    CONSTRAINT uq_test_import_batch_request UNIQUE (operator_id, client_request_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

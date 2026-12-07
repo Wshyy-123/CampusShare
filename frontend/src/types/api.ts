@@ -92,6 +92,23 @@ export interface Reservation {
   checkOutAt: string | null;
   cancelReason: string | null;
   createdAt: string;
+  courseConflict?: CourseConflictDetails | null;
+}
+
+export interface CourseConflictDetails {
+  resourceId: string;
+  resourceName: string;
+  reservationStartAt: string;
+  reservationEndAt: string;
+  courseStartAt: string;
+  courseEndAt: string;
+  scheduleId: string;
+  batchId: string;
+  fileName: string;
+  importType: "DATE" | "WEEKLY";
+  rowNumber: number;
+  expandedFrom: string | null;
+  courseNote: string;
 }
 
 export interface CreateReservationPayload {
@@ -188,20 +205,34 @@ export interface ImportPreviewRequestPayload {
   rows: ImportRowPayload[];
 }
 
-export interface ImportPreviewItem {
+export interface ImportConfirmPayload extends ImportPreviewRequestPayload {
+  clientRequestId: string;
+}
+
+export interface ImportItem {
   rowNumber: number;
-  resourceId: string;
-  resourceName: string;
+  resourceId: string | null;
+  resourceName: string | null;
   startAt: string | null;
   endAt: string | null;
-  status: "READY" | "ERROR" | "PENDING";
+  status: "READY" | "SUCCESS" | "ERROR" | "PENDING";
   reason: string | null;
   expandedFrom: string | null;
+  code: string;
+  note: string | null;
+  scheduleId: string | null;
+  sourceBatchId: string | null;
+  affectedReservations: Array<{
+    reservationId: string;
+    startAt: string;
+    endAt: string;
+    status: ReservationStatus;
+  }>;
 }
 
 export interface ImportPreviewResult {
   summary: { total: number; ready: number; error: number; pending: number };
-  items: ImportPreviewItem[];
+  items: ImportItem[];
 }
 
 export interface ImportWritten {
@@ -218,7 +249,14 @@ export interface ImportConfirmResult {
   successCount: number;
   errorCount: number;
   pendingCount: number;
+  duplicateCount: number;
   written: ImportWritten[];
-  errors: ImportPreviewItem[];
+  errors: ImportItem[];
+  items: ImportItem[];
 }
 
+export interface ImportBatch {
+  id: string;
+  fileName: string;
+  result: ImportConfirmResult | null;
+}

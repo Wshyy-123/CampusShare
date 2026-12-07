@@ -96,8 +96,8 @@ async function refresh() {
 }
 
 function applyFilters() {
-  page.value = 1;
-  void refresh();
+  if (page.value === 1) void refresh();
+  else page.value = 1;
 }
 function resetFilters() {
   location.value = "";
@@ -151,12 +151,14 @@ onMounted(refresh);
       <button class="button secondary" :disabled="loading" @click="resetFilters">
         重置
       </button>
-      <span class="count-pill">{{ total }} 条记录</span>
+      <span v-if="!loading && !loadError" class="count-pill">{{ total }} 条记录</span>
     </div>
-    <p v-if="loadError" class="error-message">{{ loadError }}</p>
   </div>
 
-  <div class="table-wrap">
+  <div v-if="loading" class="panel empty-state" role="status">正在读取预约记录…</div>
+  <p v-else-if="loadError" class="error-message" role="alert">{{ loadError }}</p>
+  <p v-else-if="!rows.length" class="panel empty-state">当前筛选没有预约记录。</p>
+  <div v-else class="table-wrap" role="region" aria-label="管理预约列表" tabindex="0">
     <table class="table">
       <thead>
         <tr>
@@ -191,21 +193,18 @@ onMounted(refresh);
           </td>
           <td>{{ formatDateTime(row.createdAt) }}</td>
         </tr>
-        <tr v-if="!rows.length && !loading">
-          <td colspan="6">当前筛选没有预约记录。</td>
-        </tr>
       </tbody>
     </table>
   </div>
 
-  <div class="pagination">
-    <button class="button secondary" :disabled="page <= 1" @click="goPage(page - 1)">
+  <div v-if="!loadError && totalPages > 1" class="pagination">
+    <button class="button secondary" :disabled="loading || page <= 1" @click="goPage(page - 1)">
       上一页
     </button>
     <span>第 {{ page }} / {{ totalPages }} 页</span>
     <button
       class="button secondary"
-      :disabled="page >= totalPages"
+      :disabled="loading || page >= totalPages"
       @click="goPage(page + 1)"
     >
       下一页

@@ -21,4 +21,7 @@ public class ImportBatchRecord {
     private Integer pendingCount;
     private LocalDateTime createdAt;
     private LocalDateTime confirmedAt;
+    private String clientRequestId;
+    private String requestHash;
+    private String resultJson;
 }

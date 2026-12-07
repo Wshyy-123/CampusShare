@@ -70,7 +70,12 @@
         r.name AS resource_name,
         r.resource_type,
         r.location,
-        r.unit_label
+        r.unit_label,
+        CASE WHEN res.cancel_reason = 'COURSE_CONFLICT' THEN (
+            SELECT ev.detail_json FROM reservation_event ev
+            WHERE ev.reservation_id = res.id AND ev.event_type = 'CANCELLED' AND ev.reason = 'COURSE_CONFLICT'
+            ORDER BY ev.id DESC LIMIT 1
+        ) END AS course_conflict_json
         FROM reservation res
         JOIN resource r ON r.id = res.resource_id
         WHERE res.id = #{id}
