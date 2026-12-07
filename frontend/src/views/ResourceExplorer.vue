@@ -12,6 +12,7 @@ import {
   formatDateTime,
 } from "../utils/presentation";
 import { useCampus } from "../composables/useCampus";
+import { timeToHour, validBookingRange } from "../utils/bookingRange";
 import { useCurrentTime } from "../composables/useCurrentTime";
 import { hasStarted, isBookingDay } from "../utils/bookingTime";
 import { authState } from "../stores/auth";
@@ -24,10 +25,27 @@ const {
   slots: campusSlots,
   blocks,
   reserve,
+  isPeriodAvailable,
   loadAvailability,
 } = useCampus();
 const now = useCurrentTime();
 const today = computed(() => localDate(new Date(now.value)));
+
+const targetStartTime = ref("09:00");
+const targetEndTime = ref("10:00");
+const seatStart = computed(() => timeToHour(targetStartTime.value));
+const seatEnd = computed(() => timeToHour(targetEndTime.value));
+const seatRangeIssue = computed(() => {
+  if (!Number.isFinite(seatStart.value) || !Number.isFinite(seatEnd.value) || seatStart.value >= seatEnd.value)
+    return "请选择有效的开始和结束时间，结束时间必须晚于开始时间。";
+  return validBookingRange(date.value, seatStart.value, seatEnd.value, now.value)
+    ? "" : "请选择今天尚未开始的时段。";
+});
+
+function isSeatAvailable(seatId: string) {
+  return !seatRangeIssue.value && isPeriodAvailable(seatId, date.value, seatStart.value, seatEnd.value);
+}
+
 function slots(resourceId: string, day: string) {
   return campusSlots(resourceId, day).map((slot) =>
     !isBookingDay(day, now.value)
@@ -131,6 +149,7 @@ const seatMapGroups = computed(() => {
 });
 const selectedSpace = ref<Space | null>(null);
 const chosenHour = ref<number | null>(null);
+const selectedSeatRange = ref<{ date: string; start: number; end: number } | null>(null);
 const detailLoading = ref(false);
 const detailError = ref("");
 let detailRequest = 0;
@@ -186,7 +205,7 @@ const filtered = computed(() => {
         .toLowerCase()
         .includes(keyword.value.trim().toLowerCase()) &&
       (!onlyAvailable.value ||
-        slots(space.id, date.value).some((s) => s.available)) &&
+        (showSeatMap.value ? isSeatAvailable(space.id) : slots(space.id, date.value).some((s) => s.available))) &&
       (!buildingFilter.value || space.building === buildingFilter.value) &&
       (!areaFilter.value || space.area === areaFilter.value) &&
       (!floorFilter.value || String(space.floor) === floorFilter.value) &&
@@ -208,7 +227,10 @@ const selectedSlots = computed(() =>
   selectedSpace.value ? slots(selectedSpace.value.id, date.value) : [],
 );
 const chosenSlotAvailable = computed(() =>
-  selectedSlots.value.some(
+  selectedSeatRange.value && selectedSpace.value
+    ? validBookingRange(selectedSeatRange.value.date, selectedSeatRange.value.start, selectedSeatRange.value.end, now.value)
+      && isPeriodAvailable(selectedSpace.value.id, selectedSeatRange.value.date, selectedSeatRange.value.start, selectedSeatRange.value.end)
+    : selectedSlots.value.some(
     (slot) => slot.start === chosenHour.value && slot.available,
   ),
 );
@@ -226,6 +248,7 @@ const availableRanges = computed(() => {
 });
 watch([date, () => state.resources], async () => {
   chosenHour.value = null;
+  selectedSeatRange.value = null;
   await Promise.all(
     state.resources.map((space) => loadAvailability(space.id, date.value)),
   );
@@ -248,18 +271,21 @@ async function loadDetail() {
   if (!ok) detailError.value = "场地时段加载失败，请重试。";
   detailLoading.value = false;
 }
-function openDetail(space: Space) {
+function openDetail(space: Space, fromSeatMap = false) {
   selectedSpace.value = space;
+  selectedSeatRange.value = fromSeatMap ? { date: date.value, start: seatStart.value, end: seatEnd.value } : null;
   chosenHour.value = null;
   detailDialog.value?.showModal();
   void loadDetail();
 }
 async function makeReservation() {
-  if (isAdmin.value || !selectedSpace.value || chosenHour.value === null)
+  if (isAdmin.value || !selectedSpace.value || !chosenSlotAvailable.value || detailLoading.value || detailError.value)
     return;
   submitting.value = true;
   try {
-    if (await reserve(selectedSpace.value.id, date.value, chosenHour.value)) {
+    const selection = selectedSeatRange.value;
+    if (await reserve(selectedSpace.value.id, selection?.date ?? date.value,
+      selection?.start ?? chosenHour.value!, selection?.end)) {
       detailDialog.value?.close();
       await router.push("/bookings");
     }
@@ -481,7 +507,31 @@ function freeLabel(space: Space) {
         <span /><span />
       </div>
     </div>
+
     <div v-else-if="showSeatMap" class="seat-map panel">
+
+      <!-- 仿真提示与时间选择器 -->
+      <div class="seat-map-toolbar">
+        <div class="simulation-warning">
+          <AppIcon name="info" :size="16" />
+          <span>仿真示意图，非实际物理分布</span>
+        </div>
+        <div class="time-picker-group">
+          <label>选座时段：
+            <input type="time" v-model="targetStartTime" class="input" step="60" />
+            <span>—</span>
+            <input type="time" v-model="targetEndTime" class="input" step="60" />
+          </label>
+        </div>
+      </div>
+
+      <p v-if="seatRangeIssue" class="error-message" role="alert">{{ seatRangeIssue }}</p>
+      <!-- 图例 Legend -->
+      <div class="seat-legend">
+        <span><i class="dot available"></i> 可预约</span>
+        <span><i class="dot unavailable"></i> 已被占用/不可约</span>
+      </div>
+
       <section
         v-for="group in seatMapGroups"
         :key="group.label"
@@ -493,11 +543,17 @@ function freeLabel(space: Space) {
             v-for="seat in group.seats"
             :key="seat.id"
             class="seat-chip"
-            :class="{ disabled: seat.disabled }"
-            @click="openDetail(seat)"
+            :disabled="seat.disabled || !isSeatAvailable(seat.id) || !state.ready"
+            :aria-label="`${seat.code} ${targetStartTime}至${targetEndTime} ${seat.disabled ? '维护中' : isSeatAvailable(seat.id) ? '可预约' : '不可预约'}`"
+            :class="{
+              'is-unavailable': seat.disabled || !isSeatAvailable(seat.id),
+              'is-available': !seat.disabled && isSeatAvailable(seat.id)
+            }"
+            @click="openDetail(seat, true)"
           >
-            <strong>{{ seat.code }}</strong
-            ><span>{{ seat.name }}</span>
+            <strong>{{ seat.code }}</strong>
+            <span>{{ seat.name }}</span>
+            <span>{{ seat.disabled ? "维护中" : isSeatAvailable(seat.id) ? "可预约" : "不可预约" }}</span>
           </button>
         </div>
       </section>
@@ -506,6 +562,7 @@ function freeLabel(space: Space) {
         <p>调整楼层或区域后重试。</p>
       </div>
     </div>
+
     <div v-else-if="filtered.length" class="resource-grid">
       <article
         v-for="space in filtered"
@@ -654,8 +711,7 @@ function freeLabel(space: Space) {
               ? formatHour(selectedSpace.open)
               : ""
           }}
-          {{ selectedSpace.close > selectedSpace.open ? "—" : ""
-          }}{{
+          {{ selectedSpace.close > selectedSpace.open ? "—" : "" }}{{
             selectedSpace.close > selectedSpace.open
               ? formatHour(selectedSpace.close)
               : ""
@@ -733,7 +789,10 @@ function freeLabel(space: Space) {
       <p v-if="isAdmin" class="inline-note">
         管理员账号仅可维护资源与课表，不能创建预约。
       </p>
-      <template v-if="!isAdmin">
+      <p v-if="!isAdmin && selectedSeatRange" class="inline-note">
+        已选座位时段：{{ selectedSeatRange.date }} {{ formatHour(selectedSeatRange.start) }}—{{ formatHour(selectedSeatRange.end) }}
+      </p>
+      <template v-if="!isAdmin && !selectedSeatRange">
         <h3 class="slot-heading">
           选择一个快捷时段
           <small>{{
@@ -835,31 +894,90 @@ function freeLabel(space: Space) {
   margin: 0 0 0.6rem;
   font-size: 0.95rem;
 }
+
+/* 👇【新增功能 XIA-20/22 样式】 */
+.seat-map-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 1rem;
+}
+.simulation-warning {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--muted);
+  font-weight: bold;
+  font-size: 0.85rem;
+}
+.time-picker-group label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.time-picker-group input {
+  width: 6rem;
+}
+.seat-legend {
+  display: flex;
+  gap: 1.5rem;
+  font-size: 0.85rem;
+  margin-bottom: 1rem;
+  color: var(--muted);
+}
+.seat-legend .dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  margin-right: 0.4rem;
+  vertical-align: middle;
+}
+.seat-legend .dot.available { background: var(--accent); border: 1px solid var(--accent); }
+.seat-legend .dot.unavailable { background: var(--surface-raised); border: 1px solid var(--border); }
+
 .seat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  /* 手机端自适应，每个座位最小宽度 5.5rem，排不下会自动换行 */
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
   gap: 0.6rem;
 }
 .seat-chip {
-  display: grid;
-  gap: 0.2rem;
-  text-align: left;
-  padding: 0.6rem 0.7rem;
-  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0.8rem 0.5rem;
   border-radius: 0.6rem;
-  background: var(--surface-raised);
-  color: var(--text);
+  transition: all 0.2s ease;
+  text-align: center;
   cursor: pointer;
+  border: 1px solid transparent;
 }
-.seat-chip:hover {
+.seat-chip strong { font-size: 1rem; margin-bottom: 0.2rem; }
+.seat-chip span { font-size: 0.75rem; line-height: 1.2; }
+
+.seat-chip.is-available {
+  background: var(--surface-raised);
   border-color: var(--accent);
+  color: var(--text);
 }
-.seat-chip span {
-  color: var(--muted, #667085);
-  font-size: 0.75rem;
+.seat-chip.is-available:hover {
+  background: var(--surface);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(24, 144, 255, 0.2);
 }
-.seat-chip.disabled {
-  opacity: 0.55;
+.seat-chip.is-unavailable {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--muted);
+  cursor: not-allowed;
 }
 </style>
-

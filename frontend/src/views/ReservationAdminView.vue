@@ -5,6 +5,8 @@ import { errorMessage } from "../api/http";
 import { useCampus } from "../composables/useCampus";
 import { authState } from "../stores/auth";
 import { formatDateTime } from "../utils/presentation";
+import { cancelReasonLabel } from "../utils/presentation";
+import { checkInDeadline } from "../utils/attendancePresentation";
 import StatusBadge from "../components/StatusBadge.vue";
 import type { AdminReservation } from "../types/api";
 
@@ -59,6 +61,8 @@ function demoRows(): AdminReservation[] {
         endTime: booking.endTime ?? `${booking.date}T23:59:59+08:00`,
         status: booking.state as AdminReservation["status"],
         createdAt: booking.startTime ?? `${booking.date}T00:00:00+08:00`,
+        arrivalDeadline: booking.arrivalDeadline ?? null,
+        cancelReason: booking.cancelReason ?? null,
       };
     });
 }
@@ -167,6 +171,9 @@ onMounted(refresh);
           <th>使用人</th>
           <th>时段</th>
           <th>状态</th>
+
+          <th>说明 / 截止时间</th>
+
           <th>创建时间</th>
         </tr>
       </thead>
@@ -182,15 +189,33 @@ onMounted(refresh);
             <small>{{ row.userAccount }}</small>
           </td>
           <td>
-            {{ formatDateTime(row.startTime) }} —
+            {{ formatDateTime(row.startTime) }} —<br />
             {{ formatDateTime(row.endTime) }}
           </td>
           <td>
+
             <StatusBadge
               :status="row.status"
               :resource-type="row.resourceType"
+              :cancel-reason="row.cancelReason"
             />
+
           </td>
+
+          <td>
+            <span v-if="row.status === 'CANCELLED'" class="text-sm text-muted">
+              <!-- 因为徽章已经展示了原因，这里就不重复展示了，如果有更长的说明可以在这里加 -->
+              {{ cancelReasonLabel(row.cancelReason) ?? row.cancelReason ?? "未记录" }}
+            </span>
+            <span v-else-if="row.status === 'RESERVED' && checkInDeadline(row)" class="text-sm text-muted">
+              最晚: {{ formatDateTime(checkInDeadline(row)!) }}
+            </span>
+            <span v-else-if="row.resourceType === 'DISCUSSION_ROOM'" class="text-sm text-muted">
+              无需签到
+            </span>
+            <span v-else class="text-sm text-muted">—</span>
+          </td>
+
           <td>{{ formatDateTime(row.createdAt) }}</td>
         </tr>
       </tbody>

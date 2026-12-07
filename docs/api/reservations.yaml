@@ -11,6 +11,57 @@ servers:
 security:
   - sessionCookie: []
 paths:
+  /admin/reservations:
+    get:
+      operationId: listAdminReservations
+      summary: 管理员预约总览及截止时间、取消原因
+      description: 仅RESOURCE_ADMIN可查询；arrivalDeadline为服务端保存值。教室/体育的实际签到窗口同时受endTime限制；讨论室无需签到。GET不登记到场或改变预约状态。
+      parameters:
+        - {name: location, in: query, schema: {type: string}}
+        - {name: date, in: query, schema: {type: string, format: date}}
+        - {name: status, in: query, schema: {type: string, enum: [RESERVED, CHECKED_IN, COMPLETED, CANCELLED]}}
+        - {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}
+        - {name: size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        '200':
+          description: 分页的所有用户预约记录
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: {type: string}
+                  message: {type: string}
+                  requestId: {type: string}
+                  data:
+                    type: object
+                    properties:
+                      total: {type: integer}
+                      page: {type: integer}
+                      size: {type: integer}
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          required: [reservationId, resourceId, resourceName, resourceType, location, unitLabel, userAccount, userDisplayName, startTime, endTime, status, createdAt, arrivalDeadline, cancelReason]
+                          properties:
+                            reservationId: {type: string}
+                            resourceId: {type: string}
+                            resourceName: {type: string}
+                            resourceType: {type: string}
+                            location: {type: string}
+                            unitLabel: {type: string}
+                            userAccount: {type: string}
+                            userDisplayName: {type: string}
+                            startTime: {type: string, format: date-time}
+                            endTime: {type: string, format: date-time}
+                            status: {type: string}
+                            createdAt: {type: string, format: date-time}
+                            arrivalDeadline: {type: string, format: date-time, nullable: true}
+                            cancelReason: {type: string, nullable: true}
+        '400': {description: 筛选或分页参数不合法}
+        '401': {description: 未登录}
+        '403': {description: 非资源管理员}
   /reservations:
     post:
       operationId: createReservation

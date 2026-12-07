@@ -74,6 +74,8 @@ export interface AdminReservation {
   endTime: string;
   status: ReservationStatus;
   createdAt: string;
+  arrivalDeadline: string | null;
+  cancelReason: string | null;
 }
 
 export interface Reservation {
@@ -171,8 +173,6 @@ export interface CardSwipePayload {
   resourceId: string;
   source: "CARD_SIMULATION";
 }
-
-// ===== S2-03 / S2-04 课表批量导入 =====
 
 export interface ImportPeriod {
   period: number;

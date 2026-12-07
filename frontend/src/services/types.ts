@@ -112,7 +112,8 @@ export interface CampusService {
     reservationId: string,
     scan: PlaceScanPayload,
   ): Promise<Reservation>;
-  reserve(resourceId: string, date: string, start: number): Promise<boolean>;
+  isPeriodAvailable(resourceId: string, date: string, start: number, end: number): boolean;
+  reserve(resourceId: string, date: string, start: number, end?: number): Promise<boolean>;
   disableResource(
     resourceId: string,
     startTime: string,

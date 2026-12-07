@@ -9,8 +9,9 @@ import { useCurrentTime } from "../composables/useCurrentTime";
 import LibraryCardPanel from "../components/LibraryCardPanel.vue";
 import { authState } from "../stores/auth";
 import PlaceCodeDialog from "../components/PlaceCodeDialog.vue";
-import { cancelReasonLabel, resourceTypeLabel, stateLabels } from "../utils/presentation";
+import { cancelReasonLabel, resourceTypeLabel, stateLabels, formatDateTime as presentDateTime } from "../utils/presentation";
 import StatusBadge from "../components/StatusBadge.vue";
+import { checkInDeadline, attendanceHint } from "../utils/attendancePresentation";
 
 const SPORTS_TYPES = ["BADMINTON", "TABLE_TENNIS", "TENNIS"];
 
@@ -30,6 +31,9 @@ const isSports = computed(
     reservation.value !== null &&
     SPORTS_TYPES.includes(reservation.value.resourceType),
 );
+const isDiscussionRoom = computed(() => reservation.value?.resourceType === "DISCUSSION_ROOM");
+
+// 取消规则保持不变：座位不能主动取消，仅未开始的体育/教室/讨论室可取消
 const canCancel = computed(() => {
   const current = reservation.value;
   if (
@@ -42,6 +46,10 @@ const canCancel = computed(() => {
     current.status === "RESERVED" && Date.parse(current.startTime) > now.value
   );
 });
+const displayedDeadline = computed(() => reservation.value ? checkInDeadline(reservation.value) : null);
+const deadlineExpired = computed(() => reservation.value?.status === "RESERVED"
+  && !!displayedDeadline.value && now.value >= Date.parse(displayedDeadline.value));
+
 let generation = 0;
 async function load() {
   const version = ++generation;
@@ -80,8 +88,7 @@ async function cancel() {
 }
 
 function formatDateTime(iso: string | null): string {
-  if (!iso) return "—";
-  return `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
+  return iso ? presentDateTime(iso) : "—";
 }
 
 watch(
@@ -163,10 +170,18 @@ onBeforeUnmount(() => {
             <dt>预约成功时间</dt>
             <dd>{{ formatDateTime(reservation.acceptedAt) }}</dd>
           </div>
+
+          <!-- 1. 判断是否讨论室，显示"无需签到" -->
+          <!-- 2. 如果已超时未签到，文字变红 -->
+
           <div class="detail-item">
             <dt>最晚确认时间</dt>
-            <dd>{{ formatDateTime(reservation.arrivalDeadline) }}</dd>
+            <dd :class="{ 'text-red': deadlineExpired }">
+              <template v-if="isDiscussionRoom">无需签到</template>
+              <template v-else>{{ formatDateTime(displayedDeadline) }}</template>
+            </dd>
           </div>
+
           <div class="detail-item">
             <dt>确认到馆时间</dt>
             <dd>{{ formatDateTime(reservation.checkInAt) }}</dd>
@@ -220,6 +235,7 @@ onBeforeUnmount(() => {
         :reservation="reservation"
         @updated="reservation = $event"
       />
+
       <div
         v-if="
           isSports ||
@@ -236,12 +252,11 @@ onBeforeUnmount(() => {
                 : "教室操作"
           }}
         </h2>
-        <p v-if="reservation.resourceType === 'DISCUSSION_ROOM'" class="small">
+        <p v-if="isDiscussionRoom" class="small">
           预约开始前可取消，取消后立即释放时段并保留记录。开始后不可主动取消。
         </p>
         <p v-else class="small">
-          使用前可取消；开始后 15
-          分钟内签到；已签到后到预约结束自动完成。请核对到场与使用时间。
+          使用前可取消；开始后15分钟内且未结束时签到；已签到后到预约结束自动释放。体育预约结束后可扫码记录签退。
         </p>
         <div style="display: flex; gap: 12px; flex-wrap: wrap; margin: 12px 0">
           <button
@@ -252,24 +267,18 @@ onBeforeUnmount(() => {
           >
             使用前取消
           </button>
+
           <button
-            v-if="reservation.resourceType !== 'DISCUSSION_ROOM'"
+            v-if="!isDiscussionRoom"
             class="button secondary"
-            @click="
-              placeCode?.open(
-                reservation.resourceId,
-                reservation.resourceName,
-                reservation.location,
-              )
-            "
+            :disabled="actionLoading"
+            @click="placeCode?.open(reservation.resourceId, reservation.resourceName, reservation.location)"
           >
             查看地点二维码
           </button>
-          <p
-            v-if="reservation.resourceType !== 'DISCUSSION_ROOM'"
-            class="small"
-          >
-            到场后使用手机扫描现场地点码签到。体育预约结束后可再次扫描并选择记录签退。
+
+          <p v-if="!isDiscussionRoom" class="small">
+            {{ attendanceHint(reservation, now) }}
           </p>
         </div>
         <p v-if="actionMessage" class="alert alert-success">
@@ -292,5 +301,13 @@ onBeforeUnmount(() => {
 <style scoped>
 .course-source {
   overflow-wrap: anywhere;
+}
+
+/* ========================================== */
+/* 【修改点 6】：新增超时警告的红色文本样式 */
+/* ========================================== */
+.text-red {
+  color: #f56c6c;
+  font-weight: bold;
 }
 </style>
