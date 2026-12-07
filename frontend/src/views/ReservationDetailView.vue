@@ -1,10 +1,3 @@
-没问题！为了让你看得更清楚，我把所有改动过的地方都用醒目的注释标出来了。你可以直接对比原代码，或者直接把这段覆盖进去。
-
-修改点主要集中在**最晚确认时间的展示**、**二维码按钮的动态状态**以及**多出来的 CSS 样式**。
-
-### 完整代码（含修改区域注释）：
-
-```vue
 <script setup lang="ts">
 import { computed, ref, watch, onBeforeUnmount } from "vue";
 import { useRoute } from "vue-router";
@@ -16,8 +9,9 @@ import { useCurrentTime } from "../composables/useCurrentTime";
 import LibraryCardPanel from "../components/LibraryCardPanel.vue";
 import { authState } from "../stores/auth";
 import PlaceCodeDialog from "../components/PlaceCodeDialog.vue";
-import { cancelReasonLabel, resourceTypeLabel, stateLabels } from "../utils/presentation";
+import { cancelReasonLabel, resourceTypeLabel, stateLabels, formatDateTime as presentDateTime } from "../utils/presentation";
 import StatusBadge from "../components/StatusBadge.vue";
+import { checkInDeadline, attendanceHint } from "../utils/attendancePresentation";
 
 const SPORTS_TYPES = ["BADMINTON", "TABLE_TENNIS", "TENNIS"];
 
@@ -37,10 +31,6 @@ const isSports = computed(
     reservation.value !== null &&
     SPORTS_TYPES.includes(reservation.value.resourceType),
 );
-
-// ==========================================
-// 【修改点 1】：新增判断是否为讨论室的计算属性
-// ==========================================
 const isDiscussionRoom = computed(() => reservation.value?.resourceType === "DISCUSSION_ROOM");
 
 // 取消规则保持不变：座位不能主动取消，仅未开始的体育/教室/讨论室可取消
@@ -56,35 +46,9 @@ const canCancel = computed(() => {
     current.status === "RESERVED" && Date.parse(current.startTime) > now.value
   );
 });
-
-// ==========================================
-// 【修改点 2】：新增计算属性，统一控制扫码按钮的状态与文案
-// ==========================================
-const scanActionState = computed(() => {
-  const current = reservation.value;
-  if (!current || isDiscussionRoom.value) return { disabled: true, text: "查看地点二维码" };
-  if (current.status === "CANCELLED") return { disabled: true, text: "预约已取消" };
-  if (current.status === "COMPLETED" && current.checkOutAt) return { disabled: true, text: "已完成签退" };
-  
-  if (current.status === "RESERVED") {
-    // 没到开始时间
-    if (now.value < Date.parse(current.startTime)) {
-      return { disabled: true, text: "未到开始时间" };
-    }
-    // 超过开始后15分钟
-    if (now.value >= Date.parse(current.startTime) + 15 * 60 * 1000) {
-      return { disabled: true, text: "已超过签到时间" };
-    }
-  }
-  // 体育场地已签到，但还没到结束时间
-  if (current.status === "CHECKED_IN" && isSports.value && now.value < Date.parse(current.endTime)) {
-    return { disabled: true, text: "未到签退时间" };
-  }
-
-  return { disabled: false, text: "查看地点二维码" };
-});
-
-// 注：原代码里未使用的 canCheckIn 和 canCheckOut 已删除，解决 TS 警告。
+const displayedDeadline = computed(() => reservation.value ? checkInDeadline(reservation.value) : null);
+const deadlineExpired = computed(() => reservation.value?.status === "RESERVED"
+  && !!displayedDeadline.value && now.value >= Date.parse(displayedDeadline.value));
 
 let generation = 0;
 async function load() {
@@ -124,8 +88,7 @@ async function cancel() {
 }
 
 function formatDateTime(iso: string | null): string {
-  if (!iso) return "—";
-  return `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
+  return iso ? presentDateTime(iso) : "—";
 }
 
 watch(
@@ -207,20 +170,18 @@ onBeforeUnmount(() => {
             <dt>预约成功时间</dt>
             <dd>{{ formatDateTime(reservation.acceptedAt) }}</dd>
           </div>
-          
-          <!-- ========================================== -->
-          <!-- 【修改点 3】：最晚确认时间的展示逻辑 -->
+
           <!-- 1. 判断是否讨论室，显示"无需签到" -->
           <!-- 2. 如果已超时未签到，文字变红 -->
-          <!-- ========================================== -->
+
           <div class="detail-item">
             <dt>最晚确认时间</dt>
-            <dd :class="{ 'text-red': reservation.status === 'RESERVED' && reservation.arrivalDeadline && now > Date.parse(reservation.arrivalDeadline) }">
+            <dd :class="{ 'text-red': deadlineExpired }">
               <template v-if="isDiscussionRoom">无需签到</template>
-              <template v-else>{{ formatDateTime(reservation.arrivalDeadline) }}</template>
+              <template v-else>{{ formatDateTime(displayedDeadline) }}</template>
             </dd>
           </div>
-          
+
           <div class="detail-item">
             <dt>确认到馆时间</dt>
             <dd>{{ formatDateTime(reservation.checkInAt) }}</dd>
@@ -274,7 +235,7 @@ onBeforeUnmount(() => {
         :reservation="reservation"
         @updated="reservation = $event"
       />
-      
+
       <div
         v-if="
           isSports ||
@@ -295,7 +256,7 @@ onBeforeUnmount(() => {
           预约开始前可取消，取消后立即释放时段并保留记录。开始后不可主动取消。
         </p>
         <p v-else class="small">
-          使用前可取消；开始后 15 分钟内签到；体育预约已到结束时间后可扫码签退。
+          使用前可取消；开始后15分钟内且未结束时签到；已签到后到预约结束自动释放。体育预约结束后可扫码记录签退。
         </p>
         <div style="display: flex; gap: 12px; flex-wrap: wrap; margin: 12px 0">
           <button
@@ -306,26 +267,18 @@ onBeforeUnmount(() => {
           >
             使用前取消
           </button>
-          
-          <!-- ========================================== -->
-          <!-- 【修改点 4】：扫码按钮增加 :disabled 属性 -->
-          <!-- 按钮文字使用 scanActionState.text 动态展示 -->
-          <!-- ========================================== -->
+
           <button
             v-if="!isDiscussionRoom"
             class="button secondary"
-            :disabled="scanActionState.disabled"
+            :disabled="actionLoading"
             @click="placeCode?.open(reservation.resourceId, reservation.resourceName, reservation.location)"
           >
-            {{ scanActionState.text }}
+            查看地点二维码
           </button>
-          
-          <!-- ========================================== -->
-          <!-- 【修改点 5】：按钮下的提示文案，根据状态动态显示 -->
-          <!-- 只有处于可操作状态（未 disabled）时才展示提示 -->
-          <!-- ========================================== -->
-          <p v-if="!isDiscussionRoom && !scanActionState.disabled" class="small">
-            {{ reservation.status === 'RESERVED' ? '请在规定时间内扫描现场二维码签到。' : '体育场地已结束，请扫描现场二维码进行签退。' }}
+
+          <p v-if="!isDiscussionRoom" class="small">
+            {{ attendanceHint(reservation, now) }}
           </p>
         </div>
         <p v-if="actionMessage" class="alert alert-success">
@@ -358,4 +311,3 @@ onBeforeUnmount(() => {
   font-weight: bold;
 }
 </style>
-```

@@ -94,6 +94,7 @@ export function useCampus() {
       ...args: Parameters<typeof service.checkOutAtPlace>
     ) => run(() => service.checkOutAtPlace(...args)),
     slots: service.slots,
+    isPeriodAvailable: service.isPeriodAvailable,
     blocks: service.blocks,
     reserve: async (...args: Parameters<typeof service.reserve>) =>
       (await run(() => service.reserve(...args))) ?? false,

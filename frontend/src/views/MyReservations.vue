@@ -6,8 +6,11 @@ import { useCampus } from "../composables/useCampus";
 import AppIcon from "../components/common/AppIcon.vue";
 import SpaceScene from "../components/visual/SpaceScene.vue";
 import StatusBadge from "../components/StatusBadge.vue";
+import { useCurrentTime } from "../composables/useCurrentTime";
+import { checkInDeadline } from "../utils/attendancePresentation";
 
 const { state, isDemo, loadBookings } = useCampus();
+const now = useCurrentTime();
 const filter = ref("ALL");
 const page = ref(1);
 const loading = ref(false);
@@ -52,9 +55,12 @@ function selectFilter(value: string) {
 }
 
 // 新增：判断当前时间是否已经过了截止时间
-function isDeadlinePassed(deadlineStr?: string) {
+function isDeadlinePassed(deadlineStr?: string | null) {
   if (!deadlineStr) return false;
-  return new Date().getTime() > new Date(deadlineStr).getTime();
+  return now.value >= Date.parse(deadlineStr);
+}
+function bookingDeadline(record: (typeof records.value)[number]) {
+  return checkInDeadline({ ...record, resourceType: record.space?.resourceType ?? record.space?.kind });
 }
 
 watch([filter, page], refresh);
@@ -157,21 +163,21 @@ onMounted(refresh);
             rules[record.space.kind][record.state === "CHECKED_IN" ? 1 : 0]
           }}</span>
         </div>
-        
-        <!-- 修改区域开始：增加了超时判断和红色警告 -->
+
+
         <p
-          v-if="record.arrivalDeadline && record.state === 'RESERVED'"
+          v-if="bookingDeadline(record) && record.state === 'RESERVED'"
           class="muted"
-          :style="{ color: isDeadlinePassed(record.arrivalDeadline) ? '#f56c6c' : '' }"
+          :style="{ color: isDeadlinePassed(bookingDeadline(record)) ? '#f56c6c' : '' }"
         >
-          <template v-if="isDeadlinePassed(record.arrivalDeadline)">
-            ⚠️ 已超过最晚到场时间，系统即将自动取消
+          <template v-if="isDeadlinePassed(bookingDeadline(record))">
+            已超过最晚到场时间，请刷新查看处理结果
           </template>
           <template v-else>
-            最晚到场：{{ formatDateTime(record.arrivalDeadline) }}
+            最晚到场：{{ formatDateTime(bookingDeadline(record)!) }}
           </template>
         </p>
-        <!-- 修改区域结束 -->
+
 
         <RouterLink
           v-if="!isDemo"

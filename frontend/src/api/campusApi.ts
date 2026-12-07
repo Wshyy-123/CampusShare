@@ -6,6 +6,7 @@ import { HttpError, request } from "./http";
 import { schedulesApi } from "./schedules";
 import { localDate } from "../utils/presentation";
 import { hasStarted, isBookingDay } from "../utils/bookingTime";
+import { validBookingRange } from "../utils/bookingRange";
 import type {
   Availability,
   PlaceScanPayload,
@@ -416,17 +417,23 @@ export function createApiCampusService(
     state.ready = true;
     state.error = "";
   }
-  async function reserve(resourceId: string, date: string, start: number) {
-    if (!slots(resourceId, date).some((s) => s.start === start && s.available))
+  function isPeriodAvailable(resourceId: string, date: string, start: number, end: number) {
+    const value = cache[`${resourceId}/${date}`];
+    return validBookingRange(date, start, end) && !!value?.resource.enabled
+      && value.availablePeriods.some(period => hour(period.startTime, date) <= start
+        && hour(period.endTime, date) >= end);
+  }
+  async function reserve(resourceId: string, date: string, start: number, end = start + 1) {
+    if (!isPeriodAvailable(resourceId, date, start, end))
       throw new HttpError("RESOURCE_UNAVAILABLE", "该时段不可预约，请重新加载");
     const version = epoch;
-    const key = `${resourceId}/${date}/${start}`;
+    const key = `${resourceId}/${date}/${start}/${end}`;
     const clientRequestId = pending.get(key) ?? crypto.randomUUID();
     pending.set(key, clientRequestId);
     const startTime = new Date(
       Date.parse(`${date}T00:00:00+08:00`) + start * hourMs,
     ).toISOString();
-    const endTime = new Date(Date.parse(startTime) + hourMs).toISOString();
+    const endTime = new Date(Date.parse(`${date}T00:00:00+08:00`) + end * hourMs).toISOString();
     let booking: Booking;
     try {
       booking = reservationToBooking(
@@ -744,6 +751,7 @@ export function createApiCampusService(
     slots,
     blocks,
     reserve,
+    isPeriodAvailable,
     loadManagedResources,
     saveResource,
     disableResource,

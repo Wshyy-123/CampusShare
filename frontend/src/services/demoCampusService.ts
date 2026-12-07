@@ -2,6 +2,7 @@ import { reactive } from "vue";
 import { spaces } from "../data/preview";
 import { localDate } from "../utils/presentation";
 import { hasStarted, isBookingDay } from "../utils/bookingTime";
+import { validBookingRange } from "../utils/bookingRange";
 import { resourceIdentity } from "../utils/resourceIdentity";
 import type {
   CampusService,
@@ -281,16 +282,23 @@ export function createDemoCampusService(
     });
   }
 
+  function isPeriodAvailable(resourceId: string, date: string, start: number, end: number): boolean {
+    const space = state.resources.find(s => s.id === resourceId);
+    return validBookingRange(date, start, end) && !!space && !space.disabled
+      && start >= space.open && end <= space.close
+      && !blocks(resourceId, date).some(block => start < block.end && end > block.start);
+  }
   async function reserve(
     resourceId: string,
     date: string,
     start: number,
+    end = start + 1,
   ): Promise<boolean> {
     if (!isBookingDay(date)) {
       notify("当前仅支持当天预约，请选择今天。");
       return false;
     }
-    if (!slots(resourceId, date).find((s) => s.start === start)?.available) {
+    if (!isPeriodAvailable(resourceId, date, start, end)) {
       notify("该演示时段已被占用，请重新选择。");
       return false;
     }
@@ -299,7 +307,7 @@ export function createDemoCampusService(
       resourceId,
       date,
       start,
-      end: start + 1,
+      end,
       state: "RESERVED",
     });
     notify("已添加演示预约，可在“我的预约”查看。仅保存在本次页面中。");
@@ -451,6 +459,7 @@ export function createDemoCampusService(
     blocks,
     slots,
     reserve,
+    isPeriodAvailable,
     loadManagedResources,
     saveResource,
     addOccupancy,

@@ -34,6 +34,11 @@ class AdminReservationQueryIntegrationTest extends BookingClockTestBase {
                 .andExpect(jsonPath("$.data.items[0].resourceName").isString())
                 .andExpect(jsonPath("$.data.items[0].status").value("RESERVED"));
 
+        mockMvc.perform(get("/api/v1/admin/reservations"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].arrivalDeadline").value(iso(tomorrowAt(8, 30))))
+                .andExpect(jsonPath("$.data.items[0].cancelReason").isEmpty());
+
         String day = start.toLocalDate().toString();
         mockMvc.perform(get("/api/v1/admin/reservations").param("date", day))
                 .andExpect(status().isOk())
@@ -52,5 +57,15 @@ class AdminReservationQueryIntegrationTest extends BookingClockTestBase {
     void studentCannotQueryAdminReservations() throws Exception {
         mockMvc.perform(get("/api/v1/admin/reservations"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void adminReceivesCancellationReasonAndStoredDeadline() throws Exception {
+        insertReservation(1, 201, "admin-cancel-reason", tomorrowAt(10, 0), tomorrowAt(11, 0),
+                "CANCELLED", "COURSE_CONFLICT", null);
+        mockMvc.perform(get("/api/v1/admin/reservations").param("status", "CANCELLED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].cancelReason").value("COURSE_CONFLICT"))
+                .andExpect(jsonPath("$.data.items[0].arrivalDeadline").value(iso(tomorrowAt(10, 15))));
     }
 }

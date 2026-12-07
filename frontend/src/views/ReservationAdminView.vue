@@ -5,6 +5,8 @@ import { errorMessage } from "../api/http";
 import { useCampus } from "../composables/useCampus";
 import { authState } from "../stores/auth";
 import { formatDateTime } from "../utils/presentation";
+import { cancelReasonLabel } from "../utils/presentation";
+import { checkInDeadline } from "../utils/attendancePresentation";
 import StatusBadge from "../components/StatusBadge.vue";
 import type { AdminReservation } from "../types/api";
 
@@ -59,10 +61,8 @@ function demoRows(): AdminReservation[] {
         endTime: booking.endTime ?? `${booking.date}T23:59:59+08:00`,
         status: booking.state as AdminReservation["status"],
         createdAt: booking.startTime ?? `${booking.date}T00:00:00+08:00`,
-        
-        // 👇【修改点 1】：演示数据补全新字段，避免前端类型校验报错
-        arrivalDeadline: null,
-        cancelReason: (booking as any).cancelReason ?? null,
+        arrivalDeadline: booking.arrivalDeadline ?? null,
+        cancelReason: booking.cancelReason ?? null,
       };
     });
 }
@@ -171,9 +171,9 @@ onMounted(refresh);
           <th>使用人</th>
           <th>时段</th>
           <th>状态</th>
-          <!-- 👇【修改点 2】：表头新增一列 -->
+
           <th>说明 / 截止时间</th>
-          <!-- =============================== -->
+
           <th>创建时间</th>
         </tr>
       </thead>
@@ -193,26 +193,29 @@ onMounted(refresh);
             {{ formatDateTime(row.endTime) }}
           </td>
           <td>
-            <!-- 👇【修改点 3】：给徽章传入 cancelReason -->
+
             <StatusBadge
               :status="row.status"
               :resource-type="row.resourceType"
               :cancel-reason="row.cancelReason"
             />
-            <!-- ====================================== -->
+
           </td>
-          <!-- 👇【修改点 4】：新增的数据列逻辑 -->
+
           <td>
             <span v-if="row.status === 'CANCELLED'" class="text-sm text-muted">
               <!-- 因为徽章已经展示了原因，这里就不重复展示了，如果有更长的说明可以在这里加 -->
-              原因见左侧状态栏
+              {{ cancelReasonLabel(row.cancelReason) ?? row.cancelReason ?? "未记录" }}
             </span>
-            <span v-else-if="row.arrivalDeadline" class="text-sm text-muted">
-              最晚: {{ formatDateTime(row.arrivalDeadline) }}
+            <span v-else-if="row.status === 'RESERVED' && checkInDeadline(row)" class="text-sm text-muted">
+              最晚: {{ formatDateTime(checkInDeadline(row)!) }}
+            </span>
+            <span v-else-if="row.resourceType === 'DISCUSSION_ROOM'" class="text-sm text-muted">
+              无需签到
             </span>
             <span v-else class="text-sm text-muted">—</span>
           </td>
-          <!-- ====================================== -->
+
           <td>{{ formatDateTime(row.createdAt) }}</td>
         </tr>
       </tbody>

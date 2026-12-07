@@ -296,8 +296,8 @@ public class ReservationService {
                 TimeFormats.format(row.getEndAt()),
                 row.getStatus(),
                 TimeFormats.format(row.getCreatedAt()),
-                TimeFormats.format(row.getArrivalDeadline()), // 👈 新增
-                row.getCancelReason()                         // 👈 新增
+                TimeFormats.format(row.getArrivalDeadline()),
+                row.getCancelReason()
         );
     }
 

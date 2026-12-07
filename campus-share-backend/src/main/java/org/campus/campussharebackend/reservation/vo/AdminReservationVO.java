@@ -13,7 +13,7 @@ public record AdminReservationVO(
         String endTime,
         String status,
         String createdAt,
-        String arrivalDeadline, // 👈 新增：最晚到场时间
-        String cancelReason     // 👈 新增：取消原因
+        String arrivalDeadline,
+        String cancelReason
 ) {
 }
