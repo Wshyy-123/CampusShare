@@ -6,11 +6,13 @@ import { useCampus } from "../composables/useCampus";
 import AppIcon from "../components/common/AppIcon.vue";
 import SpaceScene from "../components/visual/SpaceScene.vue";
 import StatusBadge from "../components/StatusBadge.vue";
+
 const { state, isDemo, loadBookings } = useCampus();
 const filter = ref("ALL");
 const page = ref(1);
 const loading = ref(false);
 const loadError = ref("");
+
 const filters = [
   { value: "ALL", label: "全部记录" },
   { value: "RESERVED", label: "待签到" },
@@ -18,6 +20,7 @@ const filters = [
   { value: "COMPLETED", label: "已完成" },
   { value: "CANCELLED", label: "已取消" },
 ];
+
 const records = computed(() =>
   state.bookings
     .filter((b) => filter.value === "ALL" || b.state === filter.value)
@@ -26,6 +29,7 @@ const records = computed(() =>
       space: state.resources.find((s) => s.id === b.resourceId),
     })),
 );
+
 let sequence = 0;
 async function refresh() {
   if (isDemo) return;
@@ -41,19 +45,29 @@ async function refresh() {
   if (!ok) loadError.value = "预约列表加载失败，请重试。";
   loading.value = false;
 }
+
 function selectFilter(value: string) {
   filter.value = value;
   page.value = 1;
 }
+
+// 新增：判断当前时间是否已经过了截止时间
+function isDeadlinePassed(deadlineStr?: string) {
+  if (!deadlineStr) return false;
+  return new Date().getTime() > new Date(deadlineStr).getTime();
+}
+
 watch([filter, page], refresh);
 onMounted(refresh);
 </script>
+
 <template>
   <section class="page-intro">
     <span class="eyebrow">MY SCHEDULE / 校园日程</span>
     <h1>我的预约<span class="heading-note">安排好每一段校园时间。</span></h1>
     <p>查看使用安排、确认到场，或在使用前调整预约。</p>
   </section>
+
   <div class="section-heading">
     <h2>
       预约记录
@@ -74,6 +88,7 @@ onMounted(refresh);
       /></RouterLink>
     </div>
   </div>
+
   <div class="simple-tabs" aria-label="预约状态筛选">
     <button
       v-for="item in filters"
@@ -85,6 +100,7 @@ onMounted(refresh);
       {{ item.label }}
     </button>
   </div>
+
   <div v-if="loading" class="panel empty-state" role="status">
     正在读取本人预约…
   </div>
@@ -141,12 +157,22 @@ onMounted(refresh);
             rules[record.space.kind][record.state === "CHECKED_IN" ? 1 : 0]
           }}</span>
         </div>
+        
+        <!-- 修改区域开始：增加了超时判断和红色警告 -->
         <p
           v-if="record.arrivalDeadline && record.state === 'RESERVED'"
           class="muted"
+          :style="{ color: isDeadlinePassed(record.arrivalDeadline) ? '#f56c6c' : '' }"
         >
-          最晚到场：{{ formatDateTime(record.arrivalDeadline) }}
+          <template v-if="isDeadlinePassed(record.arrivalDeadline)">
+            ⚠️ 已超过最晚到场时间，系统即将自动取消
+          </template>
+          <template v-else>
+            最晚到场：{{ formatDateTime(record.arrivalDeadline) }}
+          </template>
         </p>
+        <!-- 修改区域结束 -->
+
         <RouterLink
           v-if="!isDemo"
           class="button secondary booking-detail-link"

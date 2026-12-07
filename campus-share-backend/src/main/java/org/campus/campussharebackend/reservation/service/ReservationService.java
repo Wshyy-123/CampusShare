@@ -295,7 +295,10 @@ public class ReservationService {
                 TimeFormats.format(row.getStartAt()),
                 TimeFormats.format(row.getEndAt()),
                 row.getStatus(),
-                TimeFormats.format(row.getCreatedAt()));
+                TimeFormats.format(row.getCreatedAt()),
+                TimeFormats.format(row.getArrivalDeadline()), // 👈 新增
+                row.getCancelReason()                         // 👈 新增
+        );
     }
 
     private ReservationVO toVO(ReservationRecord record, ResourceRecord resource) {

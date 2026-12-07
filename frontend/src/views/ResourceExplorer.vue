@@ -28,6 +28,27 @@ const {
 } = useCampus();
 const now = useCurrentTime();
 const today = computed(() => localDate(new Date(now.value)));
+
+// 👇【新增功能 XIA-20/21/22】：选座时间段与图例状态
+const targetStartTime = ref("09:00");
+const targetEndTime = ref("10:00");
+
+function isSeatAvailable(seatId: string) {
+  const seatSlots = slots(seatId, date.value);
+  const startHour = parseInt(targetStartTime.value.split(':')[0], 10);
+  const endHour = parseInt(targetEndTime.value.split(':')[0], 10);
+  
+  if (startHour >= endHour) return false; // 时间选择不合法
+
+  // 必须有完全覆盖所选时间的可用时段
+  return seatSlots.some(slot => 
+    slot.available && 
+    slot.start <= startHour && 
+    slot.end >= endHour
+  );
+}
+// 👆【新增功能结束】
+
 function slots(resourceId: string, day: string) {
   return campusSlots(resourceId, day).map((slot) =>
     !isBookingDay(day, now.value)
@@ -481,7 +502,31 @@ function freeLabel(space: Space) {
         <span /><span />
       </div>
     </div>
+
+    <!-- 👇【新增功能 XIA-20/22】：修改了座位图的展示 -->
     <div v-else-if="showSeatMap" class="seat-map panel">
+      
+      <!-- 仿真提示与时间选择器 -->
+      <div class="seat-map-toolbar">
+        <div class="simulation-warning">
+          <AppIcon name="info" :size="16" />
+          <span>仿真示意图，非实际物理分布</span>
+        </div>
+        <div class="time-picker-group">
+          <label>选座时段：
+            <input type="time" v-model="targetStartTime" class="input" step="60" />
+            <span>—</span>
+            <input type="time" v-model="targetEndTime" class="input" step="60" />
+          </label>
+        </div>
+      </div>
+
+      <!-- 图例 Legend -->
+      <div class="seat-legend">
+        <span><i class="dot available"></i> 可预约</span>
+        <span><i class="dot unavailable"></i> 已被占用/不可约</span>
+      </div>
+
       <section
         v-for="group in seatMapGroups"
         :key="group.label"
@@ -493,11 +538,14 @@ function freeLabel(space: Space) {
             v-for="seat in group.seats"
             :key="seat.id"
             class="seat-chip"
-            :class="{ disabled: seat.disabled }"
+            :class="{ 
+              'is-unavailable': seat.disabled || !isSeatAvailable(seat.id),
+              'is-available': !seat.disabled && isSeatAvailable(seat.id)
+            }"
             @click="openDetail(seat)"
           >
-            <strong>{{ seat.code }}</strong
-            ><span>{{ seat.name }}</span>
+            <strong>{{ seat.code }}</strong>
+            <span>{{ seat.name }}</span>
           </button>
         </div>
       </section>
@@ -506,6 +554,8 @@ function freeLabel(space: Space) {
         <p>调整楼层或区域后重试。</p>
       </div>
     </div>
+    <!-- 👆【新增功能结束】 -->
+
     <div v-else-if="filtered.length" class="resource-grid">
       <article
         v-for="space in filtered"
@@ -654,8 +704,7 @@ function freeLabel(space: Space) {
               ? formatHour(selectedSpace.open)
               : ""
           }}
-          {{ selectedSpace.close > selectedSpace.open ? "—" : ""
-          }}{{
+          {{ selectedSpace.close > selectedSpace.open ? "—" : "" }}{{
             selectedSpace.close > selectedSpace.open
               ? formatHour(selectedSpace.close)
               : ""
@@ -835,31 +884,90 @@ function freeLabel(space: Space) {
   margin: 0 0 0.6rem;
   font-size: 0.95rem;
 }
+
+/* 👇【新增功能 XIA-20/22 样式】 */
+.seat-map-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 1rem;
+}
+.simulation-warning {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: #f56c6c;
+  font-weight: bold;
+  font-size: 0.85rem;
+}
+.time-picker-group label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.time-picker-group input {
+  width: 6rem;
+}
+.seat-legend {
+  display: flex;
+  gap: 1.5rem;
+  font-size: 0.85rem;
+  margin-bottom: 1rem;
+  color: var(--muted);
+}
+.seat-legend .dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  margin-right: 0.4rem;
+  vertical-align: middle;
+}
+.seat-legend .dot.available { background: #e6f7ff; border: 1px solid #91d5ff; }
+.seat-legend .dot.unavailable { background: #f5f5f5; border: 1px solid #d9d9d9; }
+
 .seat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  /* 手机端自适应，每个座位最小宽度 5.5rem，排不下会自动换行 */
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
   gap: 0.6rem;
 }
 .seat-chip {
-  display: grid;
-  gap: 0.2rem;
-  text-align: left;
-  padding: 0.6rem 0.7rem;
-  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0.8rem 0.5rem;
   border-radius: 0.6rem;
-  background: var(--surface-raised);
-  color: var(--text);
+  transition: all 0.2s ease;
+  text-align: center;
   cursor: pointer;
+  border: 1px solid transparent;
 }
-.seat-chip:hover {
-  border-color: var(--accent);
-}
-.seat-chip span {
-  color: var(--muted, #667085);
-  font-size: 0.75rem;
-}
-.seat-chip.disabled {
-  opacity: 0.55;
-}
-</style>
+.seat-chip strong { font-size: 1rem; margin-bottom: 0.2rem; }
+.seat-chip span { font-size: 0.75rem; line-height: 1.2; }
 
+.seat-chip.is-available {
+  background: #e6f7ff;
+  border-color: #91d5ff;
+  color: #1890ff;
+}
+.seat-chip.is-available:hover {
+  background: #bae0ff;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(24, 144, 255, 0.2);
+}
+.seat-chip.is-unavailable {
+  background: #f5f5f5;
+  border-color: #d9d9d9;
+  color: #bfbfbf;
+  cursor: not-allowed;
+}
+/* 👆【新增功能结束】 */
+</style>

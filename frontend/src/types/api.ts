@@ -74,6 +74,10 @@ export interface AdminReservation {
   endTime: string;
   status: ReservationStatus;
   createdAt: string;
+  
+  // 👇【修改点】：加上这两个字段
+  arrivalDeadline: string | null;
+  cancelReason: string | null;
 }
 
 export interface Reservation {
