@@ -34,8 +34,10 @@ const CODE_TYPES = new Set([
   "TENNIS",
 ]);
 
-const baseUrl =
-  import.meta.env.VITE_PUBLIC_BASE_URL || window.location.origin;
+// SSR/检查脚本没有 window，setup 阶段不能直接读 location；浏览器里再用真实 origin
+const fallbackOrigin =
+  typeof window === "undefined" ? "http://localhost" : window.location.origin;
+const baseUrl = import.meta.env.VITE_PUBLIC_BASE_URL || fallbackOrigin;
 const loopback = computed(() =>
   ["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseUrl).hostname),
 );
