@@ -227,6 +227,7 @@ try {
     "/admin/schedules": ["占用时段管理", "模拟教务课表"],
     "/admin/resources": ["资源管理", "新增资源"],
     "/admin/reservations": ["预约总览", "按地点、日期与状态筛选"],
+    "/admin/place-codes": ["批量打印地点码", "教室与体育场地"],
   };
   for (const page of navigationPages) {
     const router = createRouter({
