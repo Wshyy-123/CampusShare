@@ -204,8 +204,8 @@ function print() {
     <article v-for="card in cards" :key="card.id" class="code-card">
       <img :src="card.image" :alt="`${card.name} 地点码`" />
       <h3>{{ card.name }}</h3>
-      <p>{{ card.location }}</p>
-      <p class="code">编号 {{ card.code }}</p>
+      <p class="place">地点：{{ card.location }}</p>
+      <p class="code">编号：{{ card.code }}</p>
       <p v-if="card.disabled" class="disabled">已停用</p>
       <p class="url">{{ card.url }}</p>
     </article>
@@ -295,6 +295,16 @@ function print() {
   }
   .code-card {
     border: 1px solid #444;
+  }
+  /* 打印时保证字号与二维码清晰：标题 15pt、正文 10pt、二维码不小于 55mm */
+  .code-card h3 {
+    font-size: 15pt;
+  }
+  .code-card p {
+    font-size: 10pt;
+  }
+  .code-card img {
+    max-width: 58mm;
   }
   @page {
     size: A4;

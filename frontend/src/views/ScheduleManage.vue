@@ -38,6 +38,10 @@ async function exportSchedules(format: "xlsx" | "csv") {
     exportError.value = "演示模式不提供导出，请使用真实数据模式";
     return;
   }
+  if (!records.value.some((record) => record.type === "TEACHING")) {
+    exportError.value = "当前日期与资源没有可导出的课表记录（仅导出教学占用）";
+    return;
+  }
   exporting.value = true;
   exportError.value = "";
   try {

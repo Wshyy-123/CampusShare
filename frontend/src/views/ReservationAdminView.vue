@@ -29,6 +29,10 @@ async function exportRows(format: "xlsx" | "csv") {
     exportError.value = "演示模式不提供导出，请使用真实数据模式";
     return;
   }
+  if (total.value === 0) {
+    exportError.value = "当前筛选没有可导出的记录，请调整地点、日期或状态后重试";
+    return;
+  }
   exporting.value = true;
   exportError.value = "";
   try {
