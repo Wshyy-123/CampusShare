@@ -1,31 +1,39 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import QRCode from "qrcode";
 import { useCampus } from "../composables/useCampus";
 import { placeCodeUrl } from "../utils/placeCode";
-import type { Space } from "../types/campus";
 
-interface CodeCard {
+interface ResourceItem {
   id: string;
   name: string;
   location: string;
   code: string;
   disabled: boolean;
+}
+
+interface CodeCard extends ResourceItem {
   url: string;
   image: string;
 }
 
-const { state } = useCampus();
+const { state, isDemo, loadManagedResources } = useCampus();
+const items = ref<ResourceItem[]>([]);
+const loading = ref(false);
+const loadError = ref("");
 const selected = ref<Set<string>>(new Set());
 const cards = ref<CodeCard[]>([]);
 const generating = ref(false);
 const error = ref("");
 
-const candidates = computed<Space[]>(() =>
-  state.resources.filter(
-    (space) => space.kind === "SPORTS" || space.kind === "CLASSROOM",
-  ),
-);
+// 教室与体育场地才需要地点码；图书馆座位走刷卡，不在此页
+const CODE_TYPES = new Set([
+  "CLASSROOM",
+  "BADMINTON",
+  "TABLE_TENNIS",
+  "TENNIS",
+]);
+
 const baseUrl =
   import.meta.env.VITE_PUBLIC_BASE_URL || window.location.origin;
 const loopback = computed(() =>
@@ -34,9 +42,51 @@ const loopback = computed(() =>
 const selectedCount = computed(() => selected.value.size);
 const allSelected = computed(
   () =>
-    candidates.value.length > 0 &&
-    candidates.value.every((space) => selected.value.has(space.id)),
+    items.value.length > 0 &&
+    items.value.every((item) => selected.value.has(item.id)),
 );
+
+async function load() {
+  loading.value = true;
+  loadError.value = "";
+  try {
+    if (isDemo) {
+      items.value = state.resources
+        .filter(
+          (space) =>
+            CODE_TYPES.has(space.resourceType ?? "") ||
+            space.kind === "SPORTS" ||
+            space.kind === "CLASSROOM",
+        )
+        .map((space) => ({
+          id: space.id,
+          name: space.name,
+          location: space.location,
+          code: space.code,
+          disabled: Boolean(space.disabled),
+        }));
+      return;
+    }
+    // 管理端接口包含停用资源，保证停用场地也能打印地点码（扫码时后端再拒绝）
+    const page = await loadManagedResources({ page: 1, size: 200 });
+    items.value = (page?.items ?? [])
+      .filter((resource) => CODE_TYPES.has(resource.resourceType))
+      .map((resource) => ({
+        id: resource.id,
+        name: resource.name,
+        location: resource.location,
+        code: resource.unitLabel,
+        disabled: !resource.enabled,
+      }));
+  } catch (exception) {
+    loadError.value =
+      exception instanceof Error ? exception.message : "资源加载失败";
+  } finally {
+    loading.value = false;
+  }
+}
+
+onMounted(load);
 
 function isSelected(id: string): boolean {
   return selected.value.has(id);
@@ -50,7 +100,7 @@ function toggle(id: string) {
 }
 
 function selectAll() {
-  selected.value = new Set(candidates.value.map((space) => space.id));
+  selected.value = new Set(items.value.map((item) => item.id));
 }
 
 function clearAll() {
@@ -64,19 +114,11 @@ async function generate() {
   error.value = "";
   try {
     const result: CodeCard[] = [];
-    for (const space of candidates.value) {
-      if (!selected.value.has(space.id)) continue;
-      const url = placeCodeUrl(space.id, baseUrl);
+    for (const item of items.value) {
+      if (!selected.value.has(item.id)) continue;
+      const url = placeCodeUrl(item.id, baseUrl);
       const image = await QRCode.toDataURL(url, { width: 512, margin: 1 });
-      result.push({
-        id: space.id,
-        name: space.name,
-        location: space.location,
-        code: space.code,
-        disabled: Boolean(space.disabled),
-        url,
-        image,
-      });
+      result.push({ ...item, url, image });
     }
     cards.value = result;
   } catch (exception) {
@@ -130,26 +172,30 @@ function print() {
       当前站点地址是 localhost/127.0.0.1，手机扫码无法访问；请配置
       VITE_PUBLIC_BASE_URL 为手机可访问的地址后再生成。
     </p>
+    <p v-if="loadError" class="error-message" role="alert">{{ loadError }}</p>
     <p v-if="error" class="error-message" role="alert">{{ error }}</p>
   </div>
 
   <div class="panel no-print">
     <h2>选择资源</h2>
-    <ul class="resource-list">
-      <li v-for="space in candidates" :key="space.id">
+    <p v-if="loading" class="muted" role="status">正在读取资源…</p>
+    <ul v-else class="resource-list">
+      <li v-for="item in items" :key="item.id">
         <label class="resource-item">
           <input
             type="checkbox"
-            :checked="isSelected(space.id)"
-            @change="toggle(space.id)"
+            :checked="isSelected(item.id)"
+            @change="toggle(item.id)"
           />
-          <span class="name">{{ space.name }}</span>
-          <span class="meta">{{ space.location }} · {{ space.code }}</span>
-          <span v-if="space.disabled" class="tag">已停用</span>
+          <span class="name">{{ item.name }}</span>
+          <span class="meta">{{ item.location }} · {{ item.code }}</span>
+          <span v-if="item.disabled" class="tag">已停用</span>
         </label>
       </li>
     </ul>
-    <p v-if="allSelected" class="muted">已全选 {{ candidates.length }} 个资源。</p>
+    <p v-if="allSelected && items.length" class="muted">
+      已全选 {{ items.length }} 个资源。
+    </p>
   </div>
 
   <section v-if="cards.length" class="print-sheet" aria-label="地点码打印页">
