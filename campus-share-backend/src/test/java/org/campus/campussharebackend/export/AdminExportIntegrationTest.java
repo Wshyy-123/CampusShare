@@ -69,11 +69,12 @@ class AdminExportIntegrationTest extends BookingClockTestBase {
                 .andReturn();
 
         String csv = new String(result.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8);
-        assertThat(csv).contains("资源编号,资源名称,类型,开始时间,结束时间,说明");
-        assertThat(csv).contains("TEACHING");
-        assertThat(csv).contains("OPEN");
-        // 表头 + 当天 4 条开放 + 1 条教学占用
-        assertThat(csv.split("\r\n")).hasSize(6);
+        assertThat(csv).contains("资源编号,日期,开始时间,结束时间,课程说明");
+        // 只导出可回导的教学占用；开放时间不进入课表导出
+        assertThat(csv).contains("101,");
+        assertThat(csv).contains(",09:00,10:00,");
+        assertThat(csv).doesNotContain("OPEN");
+        assertThat(csv.split("\r\n")).hasSize(2);
 
         MvcResult empty = mockMvc.perform(get("/api/v1/admin/exports/schedules")
                         .param("format", "csv")

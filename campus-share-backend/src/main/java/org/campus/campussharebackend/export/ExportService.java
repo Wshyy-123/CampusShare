@@ -36,7 +36,7 @@ public class ExportService {
             "取消原因", "创建时间", "最晚确认时间");
 
     private static final List<String> SCHEDULE_HEADERS = List.of(
-            "资源编号", "资源名称", "类型", "开始时间", "结束时间", "说明");
+            "资源编号", "日期", "开始时间", "结束时间", "课程说明");
 
     private final ReservationService reservationService;
     private final ScheduleService scheduleService;
@@ -73,14 +73,25 @@ public class ExportService {
     @Transactional(readOnly = true)
     public ExportFile exportSchedules(ExportFormat format, Long resourceId, LocalDate date) {
         requireAdmin();
-        List<ScheduleVO> rows = scheduleService.list(resourceId, date);
+        // 只导出可回导的教学占用（TEACHING），列与 docs/testing/schedule-import-date-template.csv 对齐
+        List<ScheduleVO> rows = scheduleService.list(resourceId, date).stream()
+                .filter(row -> "TEACHING".equals(row.type()))
+                .toList();
         List<List<String>> data = new ArrayList<>(rows.size());
         for (ScheduleVO row : rows) {
             data.add(List.of(
-                    value(row.resourceId()), value(row.resourceName()), value(row.type()),
-                    human(row.startTime()), human(row.endTime()), value(row.note())));
+                    value(row.resourceId()), datePart(row.startTime()), timePart(row.startTime()),
+                    timePart(row.endTime()), value(row.note())));
         }
         return build(format, "课表", date == null ? "" : "-" + date, SCHEDULE_HEADERS, data, "课表");
+    }
+
+    private static String datePart(String iso) {
+        return iso == null || iso.length() < 10 ? "" : iso.substring(0, 10);
+    }
+
+    private static String timePart(String iso) {
+        return iso == null || iso.length() < 16 ? "" : iso.substring(11, 16);
     }
 
     private ExportFile build(ExportFormat format, String baseName, String suffix,
