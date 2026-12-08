@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import { reservationsApi } from "../api/reservations";
+import { exportsApi } from "../api/exports";
 import { errorMessage } from "../api/http";
 import { useCampus } from "../composables/useCampus";
 import { authState } from "../stores/auth";
@@ -20,6 +21,28 @@ const total = ref(0);
 const loading = ref(false);
 const loadError = ref("");
 const rows = ref<AdminReservation[]>([]);
+const exporting = ref(false);
+const exportError = ref("");
+
+async function exportRows(format: "xlsx" | "csv") {
+  if (isDemo) {
+    exportError.value = "演示模式不提供导出，请使用真实数据模式";
+    return;
+  }
+  exporting.value = true;
+  exportError.value = "";
+  try {
+    await exportsApi.reservations(format, {
+      location: location.value,
+      date: date.value,
+      status: status.value,
+    });
+  } catch (exception) {
+    exportError.value = errorMessage(exception);
+  } finally {
+    exporting.value = false;
+  }
+}
 
 const statusOptions = [
   { value: "", label: "全部状态" },
@@ -155,6 +178,23 @@ onMounted(refresh);
       <button class="button secondary" :disabled="loading" @click="resetFilters">
         重置
       </button>
+      <button
+        class="button secondary"
+        :disabled="exporting || loading"
+        @click="exportRows('xlsx')"
+      >
+        {{ exporting ? "导出中…" : "导出 Excel" }}
+      </button>
+      <button
+        class="button secondary"
+        :disabled="exporting || loading"
+        @click="exportRows('csv')"
+      >
+        导出 CSV
+      </button>
+      <span v-if="exportError" class="error-message" role="alert">{{
+        exportError
+      }}</span>
       <span v-if="!loading && !loadError" class="count-pill">{{ total }} 条记录</span>
     </div>
   </div>

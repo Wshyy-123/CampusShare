@@ -1,0 +1,126 @@
+openapi: 3.0.3
+info:
+  title: CampusShare 课表与预约记录导出接口（XIA-36 / XIA-37 / XIA-38 / XIA-39）
+  version: 0.1.0
+  description: |
+    管理员把课表（开放时间 + 教学占用）和资源预约记录导出为 Excel 或 CSV。
+
+    ## 权限与身份
+    - 仅 `RESOURCE_ADMIN` 可访问；身份取服务端 Session，未登录返回 401，非管理员返回 403。
+    - 导出是只读查询，不修改任何预约、课表或历史。
+
+    ## 文件格式
+    - `format=xlsx`：`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`
+    - `format=csv`：`text/csv; charset=UTF-8`，带 UTF-8 BOM，逗号分隔，CRLF 换行，Excel 直接打开不乱码。
+    - 所有单元格按字符串写出，预约号/资源编号不会被转成数字或科学计数法。
+    - 文件名形如 `预约记录-2026-12-08.xlsx`、`课表-2026-12-08.csv`。
+
+    ## 字段
+    预约记录：预约号、资源编号、资源名称、资源类型、位置、编号标签、预约人账号、预约人姓名、
+    开始时间、结束时间、状态、取消原因、创建时间、最晚确认时间。
+
+    课表：资源编号、资源名称、类型（OPEN / TEACHING）、开始时间、结束时间、说明。
+
+    ## 时间
+    统一转换为 Asia/Shanghai 并输出 `yyyy-MM-dd HH:mm:ss`，避免时区偏移。
+
+    ## 与页面的一致性
+    导出使用与页面相同的筛选条件：预约记录按地点、日期、状态；课表按资源、日期。
+    相同筛选下，导出行数应与页面总数一致，且不受分页影响。
+servers:
+  - url: /
+security:
+  - sessionCookie: []
+paths:
+  /api/v1/admin/exports/reservations:
+    get:
+      operationId: exportReservations
+      summary: 导出预约记录（Excel / CSV）
+      parameters:
+        - name: format
+          in: query
+          schema: {type: string, enum: [xlsx, csv], default: xlsx}
+        - name: location
+          in: query
+          schema: {type: string}
+          description: 按资源位置模糊匹配，与预约总览页一致
+        - name: date
+          in: query
+          schema: {type: string, format: date}
+          description: 按预约开始日期过滤（Asia/Shanghai）
+        - name: status
+          in: query
+          schema: {type: string, enum: [RESERVED, CHECKED_IN, COMPLETED, CANCELLED]}
+      responses:
+        '200':
+          description: 文件流
+          headers:
+            Content-Disposition:
+              schema: {type: string}
+              description: attachment; filename*=UTF-8''...
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: {type: string, format: binary}
+            text/csv:
+              schema: {type: string, format: binary}
+        '400':
+          description: INVALID_ARGUMENT，format 只支持 xlsx/csv
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '403':
+          description: FORBIDDEN，非资源管理员
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+  /api/v1/admin/exports/schedules:
+    get:
+      operationId: exportSchedules
+      summary: 导出课表（Excel / CSV）
+      parameters:
+        - name: format
+          in: query
+          schema: {type: string, enum: [xlsx, csv], default: xlsx}
+        - name: resourceId
+          in: query
+          schema: {type: string, pattern: '^[1-9][0-9]*$'}
+        - name: date
+          in: query
+          schema: {type: string, format: date}
+      responses:
+        '200':
+          description: 文件流
+        '400':
+          description: INVALID_ARGUMENT
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '403':
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: JSESSIONID
+  schemas:
+    Error:
+      type: object
+      properties:
+        code: {type: string}
+        message: {type: string}
+        data: {nullable: true}
+        requestId: {type: string}

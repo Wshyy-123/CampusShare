@@ -161,4 +161,22 @@
         ORDER BY res.start_at DESC, res.id DESC
         LIMIT #{size} OFFSET #{offset}
     </select>
+
+    <!-- XIA-36/38：导出用，无分页上限，筛选条件与 listAdmin 完全一致 -->
+    <select id="listAdminForExport"
+            resultType="org.campus.campussharebackend.reservation.entity.AdminReservationRow">
+        SELECT
+        <include refid="reservationColumns"/>,
+        r.name AS resource_name,
+        r.resource_type,
+        r.location,
+        r.unit_label,
+        u.account AS user_account,
+        u.display_name AS user_display_name
+        FROM reservation res
+        JOIN resource r ON r.id = res.resource_id
+        JOIN app_user u ON u.id = res.user_id
+        <include refid="adminFilter"/>
+        ORDER BY res.start_at DESC, res.id DESC
+    </select>
 </mapper>

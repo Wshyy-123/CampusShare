@@ -55,4 +55,10 @@ public interface ReservationRepository {
             @Param("status") String status,
             @Param("offset") long offset,
             @Param("size") int size);
+
+    List<org.campus.campussharebackend.reservation.entity.AdminReservationRow> listAdminForExport(
+            @Param("location") String location,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to,
+            @Param("status") String status);
 }
