@@ -36,11 +36,19 @@ public class ScheduleService {
 
     @Transactional(readOnly = true)
     public List<ScheduleVO> list(Long resourceId, LocalDate date) {
+        return listRows(resourceId, date).stream().map(ScheduleVO::from).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<org.campus.campussharebackend.schedule.entity.ScheduleRow> teachingForExport(Long resourceId, LocalDate date) {
+        return listRows(resourceId, date).stream().filter(row -> "TEACHING".equals(row.getType())).toList();
+    }
+
+    private List<org.campus.campussharebackend.schedule.entity.ScheduleRow> listRows(Long resourceId, LocalDate date) {
         requireAdmin();
         if (resourceId != null && resourceId <= 0) throw invalid("resourceId 不合法");
         LocalDate day = date == null ? LocalDate.now(TimeFormats.BUSINESS_ZONE) : date;
-        return schedules.list(resourceId, day.atStartOfDay(), day.plusDays(1).atStartOfDay())
-                .stream().map(ScheduleVO::from).toList();
+        return schedules.list(resourceId, day.atStartOfDay(), day.plusDays(1).atStartOfDay());
     }
 
     @Transactional

@@ -14,6 +14,10 @@ public class ScheduleRow {
     private LocalDateTime endAt;
     private String note;
     private String resourceName;
+    private Long sourceBatchId;
+
+    public Long getSourceBatchId() { return sourceBatchId; }
+    public void setSourceBatchId(Long sourceBatchId) { this.sourceBatchId = sourceBatchId; }
 
     public long getId() {
         return id;

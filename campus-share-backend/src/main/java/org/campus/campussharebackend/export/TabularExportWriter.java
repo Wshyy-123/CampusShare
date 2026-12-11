@@ -83,7 +83,13 @@ public final class TabularExportWriter {
         if (value == null) {
             return "";
         }
-        boolean needsQuote = value.indexOf(',') >= 0 || value.indexOf('"') >= 0
+        // Quoted TAB forces spreadsheet text. Import normalization strips this
+        // presentation prefix, preserving round-trip notes (including '=...').
+        String leading = value.stripLeading();
+        boolean formula = (!leading.isEmpty() && "=+-@＝＋－＠".indexOf(leading.charAt(0)) >= 0)
+                || (!value.isEmpty() && "\t\r\n".indexOf(value.charAt(0)) >= 0);
+        if (formula) value = "\t" + value;
+        boolean needsQuote = formula || value.indexOf(',') >= 0 || value.indexOf('"') >= 0
                 || value.indexOf('\n') >= 0 || value.indexOf('\r') >= 0;
         if (!needsQuote) {
             return value;
