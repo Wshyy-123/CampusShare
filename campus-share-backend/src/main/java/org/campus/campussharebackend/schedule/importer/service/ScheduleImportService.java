@@ -233,7 +233,8 @@ public class ScheduleImportService {
         BlockRecord existing = null;
         for (var block : blocks) {
             if (!"TEACHING".equals(block.getBlockType()) || !slot.startAt().equals(block.getStartAt())
-                    || !slot.endAt().equals(block.getEndAt()) || !teachingReason(slot.note()).equals(block.getReason())) {
+                    || !slot.endAt().equals(block.getEndAt())
+                    || !slot.note().equals(org.campus.campussharebackend.schedule.TeachingNotes.content(block.getReason(), block.getSourceBatchId()))) {
                 return new Decision("BLOCK_OVERLAP", "与已有教学、外部或停用占用重叠，请人工处理", true, null, reservations);
             }
             if (existing == null) existing = block;
@@ -381,7 +382,7 @@ public class ScheduleImportService {
     }
 
     private static String teachingReason(String note) {
-        return note.isEmpty() ? "教学占用（批量导入）" : "教学占用｜" + note;
+        return org.campus.campussharebackend.schedule.TeachingNotes.stored(note);
     }
 
     private ImportPreviewRequest normalize(ImportPreviewRequest request) {

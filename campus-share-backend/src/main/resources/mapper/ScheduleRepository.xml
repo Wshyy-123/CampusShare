@@ -5,7 +5,7 @@
 
     <select id="list" resultType="org.campus.campussharebackend.schedule.entity.ScheduleRow">
         SELECT o.id, o.resource_id, 'OPEN' AS type,
-               o.start_at, o.end_at, o.note, r.name AS resource_name
+               o.start_at, o.end_at, o.note, r.name AS resource_name, NULL AS source_batch_id
         FROM resource_opening o
         JOIN resource r ON r.id = o.resource_id
         WHERE o.start_at &lt; #{dayEnd}
@@ -15,7 +15,7 @@
         </if>
         UNION ALL
         SELECT b.id, b.resource_id, b.block_type AS type,
-               b.start_at, b.end_at, b.reason, r.name AS resource_name
+               b.start_at, b.end_at, b.reason, r.name AS resource_name, b.source_batch_id
         FROM resource_block b
         JOIN resource r ON r.id = b.resource_id
         WHERE b.start_at &lt; #{dayEnd}

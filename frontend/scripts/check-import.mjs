@@ -22,4 +22,9 @@ assert.deepEqual(quoted, [
   { number: 2, cells: ["课程,说明", '含"引号'] },
 ]);
 await assert.rejects(() => parseImportFile(new File([""], "unsupported.pdf")), /仅支持/);
+const protectedCsv = await parseImportFile(new File([
+  '资源编号,日期,开始时间,结束时间,课程说明\r\n201,2026-12-11,10:00,11:00,"\t=1+1"\r\n',
+], "protected.csv"));
+assert.equal(protectedCsv[1].cells[4], "\t=1+1");
+assert.equal(protectedCsv[1].cells[4].trim(), "=1+1");
 console.log("CSV/XLSX date and weekly templates, quoted fields and unsupported format checks passed");

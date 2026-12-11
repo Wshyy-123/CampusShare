@@ -7,7 +7,8 @@ import org.campus.campussharebackend.common.TimeFormats;
 import org.campus.campussharebackend.reservation.service.ReservationService;
 import org.campus.campussharebackend.reservation.vo.AdminReservationVO;
 import org.campus.campussharebackend.schedule.service.ScheduleService;
-import org.campus.campussharebackend.schedule.vo.ScheduleVO;
+import org.campus.campussharebackend.schedule.entity.ScheduleRow;
+import org.campus.campussharebackend.schedule.TeachingNotes;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -74,24 +75,22 @@ public class ExportService {
     public ExportFile exportSchedules(ExportFormat format, Long resourceId, LocalDate date) {
         requireAdmin();
         // 只导出可回导的教学占用（TEACHING），列与 docs/testing/schedule-import-date-template.csv 对齐
-        List<ScheduleVO> rows = scheduleService.list(resourceId, date).stream()
-                .filter(row -> "TEACHING".equals(row.type()))
-                .toList();
+        List<ScheduleRow> rows = scheduleService.teachingForExport(resourceId, date);
         List<List<String>> data = new ArrayList<>(rows.size());
-        for (ScheduleVO row : rows) {
+        for (ScheduleRow row : rows) {
             data.add(List.of(
-                    value(row.resourceId()), datePart(row.startTime()), timePart(row.startTime()),
-                    timePart(row.endTime()), value(row.note())));
+                    Long.toString(row.getResourceId()), row.getStartAt().toLocalDate().toString(),
+                    exportTime(row.getStartAt(), row.getStartAt().toLocalDate()),
+                    exportTime(row.getEndAt(), row.getStartAt().toLocalDate()),
+                    TeachingNotes.content(row.getNote(), row.getSourceBatchId())));
         }
         return build(format, "课表", date == null ? "" : "-" + date, SCHEDULE_HEADERS, data, "课表");
     }
 
-    private static String datePart(String iso) {
-        return iso == null || iso.length() < 10 ? "" : iso.substring(0, 10);
-    }
-
-    private static String timePart(String iso) {
-        return iso == null || iso.length() < 16 ? "" : iso.substring(11, 16);
+    private static String exportTime(java.time.LocalDateTime value, LocalDate rowDate) {
+        if (value.toLocalDate().equals(rowDate) && value.getSecond() == 0 && value.getNano() == 0)
+            return value.format(DateTimeFormatter.ofPattern("HH:mm"));
+        return TimeFormats.format(value);
     }
 
     private ExportFile build(ExportFormat format, String baseName, String suffix,

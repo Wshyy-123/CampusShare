@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import QRCode from "qrcode";
 import { useCampus } from "../composables/useCampus";
 import { placeCodeUrl } from "../utils/placeCode";
+import { loadAllManagedResources } from "../utils/managedResourcePages";
 
 interface ResourceItem {
   id: string;
@@ -25,6 +26,12 @@ const selected = ref<Set<string>>(new Set());
 const cards = ref<CodeCard[]>([]);
 const generating = ref(false);
 const error = ref("");
+let selectionVersion = 0;
+watch(selected, () => {
+  selectionVersion++;
+  cards.value = [];
+  error.value = "";
+}, { flush: "sync" });
 
 // 教室与体育场地才需要地点码；图书馆座位走刷卡，不在此页
 const CODE_TYPES = new Set([
@@ -70,8 +77,8 @@ async function load() {
       return;
     }
     // 管理端接口包含停用资源，保证停用场地也能打印地点码（扫码时后端再拒绝）
-    const page = await loadManagedResources({ page: 1, size: 200 });
-    items.value = (page?.items ?? [])
+    const resources = await loadAllManagedResources(loadManagedResources);
+    items.value = resources
       .filter((resource) => CODE_TYPES.has(resource.resourceType))
       .map((resource) => ({
         id: resource.id,
@@ -111,20 +118,23 @@ function clearAll() {
 }
 
 async function generate() {
-  if (selectedCount.value === 0) return;
+  if (selectedCount.value === 0 || generating.value) return;
+  const version = selectionVersion;
+  const selection = new Set(selected.value);
   generating.value = true;
   error.value = "";
   try {
     const result: CodeCard[] = [];
     for (const item of items.value) {
-      if (!selected.value.has(item.id)) continue;
+      if (!selection.has(item.id)) continue;
       const url = placeCodeUrl(item.id, baseUrl);
       const image = await QRCode.toDataURL(url, { width: 512, margin: 1 });
+      if (version !== selectionVersion) return;
       result.push({ ...item, url, image });
     }
-    cards.value = result;
+    if (version === selectionVersion) cards.value = result;
   } catch (exception) {
-    error.value =
+    if (version === selectionVersion) error.value =
       exception instanceof Error ? exception.message : "生成二维码失败";
   } finally {
     generating.value = false;
@@ -132,7 +142,7 @@ async function generate() {
 }
 
 function print() {
-  if (cards.value.length === 0) return;
+  if (generating.value || selectedCount.value === 0 || cards.value.length === 0) return;
   window.print();
 }
 </script>
@@ -164,7 +174,7 @@ function print() {
       <button
         class="button"
         type="button"
-        :disabled="cards.length === 0"
+        :disabled="generating || selectedCount === 0 || cards.length === 0"
         @click="print"
       >
         打印
