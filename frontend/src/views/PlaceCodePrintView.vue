@@ -1,0 +1,329 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from "vue";
+import QRCode from "qrcode";
+import { useCampus } from "../composables/useCampus";
+import { placeCodeUrl } from "../utils/placeCode";
+import { loadAllManagedResources } from "../utils/managedResourcePages";
+
+interface ResourceItem {
+  id: string;
+  name: string;
+  location: string;
+  code: string;
+  disabled: boolean;
+}
+
+interface CodeCard extends ResourceItem {
+  url: string;
+  image: string;
+}
+
+const { state, isDemo, loadManagedResources } = useCampus();
+const items = ref<ResourceItem[]>([]);
+const loading = ref(false);
+const loadError = ref("");
+const selected = ref<Set<string>>(new Set());
+const cards = ref<CodeCard[]>([]);
+const generating = ref(false);
+const error = ref("");
+let selectionVersion = 0;
+watch(selected, () => {
+  selectionVersion++;
+  cards.value = [];
+  error.value = "";
+}, { flush: "sync" });
+
+// 教室与体育场地才需要地点码；图书馆座位走刷卡，不在此页
+const CODE_TYPES = new Set([
+  "CLASSROOM",
+  "BADMINTON",
+  "TABLE_TENNIS",
+  "TENNIS",
+]);
+
+// SSR/检查脚本没有 window，setup 阶段不能直接读 location；浏览器里再用真实 origin
+const fallbackOrigin =
+  typeof window === "undefined" ? "http://localhost" : window.location.origin;
+const baseUrl = import.meta.env.VITE_PUBLIC_BASE_URL || fallbackOrigin;
+const loopback = computed(() =>
+  ["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseUrl).hostname),
+);
+const selectedCount = computed(() => selected.value.size);
+const allSelected = computed(
+  () =>
+    items.value.length > 0 &&
+    items.value.every((item) => selected.value.has(item.id)),
+);
+
+async function load() {
+  loading.value = true;
+  loadError.value = "";
+  try {
+    if (isDemo) {
+      items.value = state.resources
+        .filter(
+          (space) =>
+            CODE_TYPES.has(space.resourceType ?? "") ||
+            space.kind === "SPORTS" ||
+            space.kind === "CLASSROOM",
+        )
+        .map((space) => ({
+          id: space.id,
+          name: space.name,
+          location: space.location,
+          code: space.code,
+          disabled: Boolean(space.disabled),
+        }));
+      return;
+    }
+    // 管理端接口包含停用资源，保证停用场地也能打印地点码（扫码时后端再拒绝）
+    const resources = await loadAllManagedResources(loadManagedResources);
+    items.value = resources
+      .filter((resource) => CODE_TYPES.has(resource.resourceType))
+      .map((resource) => ({
+        id: resource.id,
+        name: resource.name,
+        location: resource.location,
+        code: resource.unitLabel,
+        disabled: !resource.enabled,
+      }));
+  } catch (exception) {
+    loadError.value =
+      exception instanceof Error ? exception.message : "资源加载失败";
+  } finally {
+    loading.value = false;
+  }
+}
+
+onMounted(load);
+
+function isSelected(id: string): boolean {
+  return selected.value.has(id);
+}
+
+function toggle(id: string) {
+  const next = new Set(selected.value);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  selected.value = next;
+}
+
+function selectAll() {
+  selected.value = new Set(items.value.map((item) => item.id));
+}
+
+function clearAll() {
+  selected.value = new Set();
+  cards.value = [];
+}
+
+async function generate() {
+  if (selectedCount.value === 0 || generating.value) return;
+  const version = selectionVersion;
+  const selection = new Set(selected.value);
+  generating.value = true;
+  error.value = "";
+  try {
+    const result: CodeCard[] = [];
+    for (const item of items.value) {
+      if (!selection.has(item.id)) continue;
+      const url = placeCodeUrl(item.id, baseUrl);
+      const image = await QRCode.toDataURL(url, { width: 512, margin: 1 });
+      if (version !== selectionVersion) return;
+      result.push({ ...item, url, image });
+    }
+    if (version === selectionVersion) cards.value = result;
+  } catch (exception) {
+    if (version === selectionVersion) error.value =
+      exception instanceof Error ? exception.message : "生成二维码失败";
+  } finally {
+    generating.value = false;
+  }
+}
+
+function print() {
+  if (generating.value || selectedCount.value === 0 || cards.value.length === 0) return;
+  window.print();
+}
+</script>
+
+<template>
+  <section class="page-intro no-print">
+    <span class="eyebrow">ADMIN / 地点码</span>
+    <h1>批量打印地点码<span class="heading-note">教室与体育场地</span></h1>
+    <p>勾选资源后生成二维码打印页，二维码只包含地点链接，不含账户信息。</p>
+  </section>
+
+  <div class="panel no-print">
+    <div class="inline-actions">
+      <button class="button secondary" type="button" @click="selectAll">
+        全选
+      </button>
+      <button class="button secondary" type="button" @click="clearAll">
+        清空
+      </button>
+      <span class="count-pill">已选 {{ selectedCount }} 个</span>
+      <button
+        class="button primary"
+        type="button"
+        :disabled="selectedCount === 0 || generating"
+        @click="generate"
+      >
+        {{ generating ? "生成中…" : "生成打印页" }}
+      </button>
+      <button
+        class="button"
+        type="button"
+        :disabled="generating || selectedCount === 0 || cards.length === 0"
+        @click="print"
+      >
+        打印
+      </button>
+    </div>
+    <p v-if="loopback" class="error-message" role="alert">
+      当前站点地址是 localhost/127.0.0.1，手机扫码无法访问；请配置
+      VITE_PUBLIC_BASE_URL 为手机可访问的地址后再生成。
+    </p>
+    <p v-if="loadError" class="error-message" role="alert">{{ loadError }}</p>
+    <p v-if="error" class="error-message" role="alert">{{ error }}</p>
+  </div>
+
+  <div class="panel no-print">
+    <h2>选择资源</h2>
+    <p v-if="loading" class="muted" role="status">正在读取资源…</p>
+    <ul v-else class="resource-list">
+      <li v-for="item in items" :key="item.id">
+        <label class="resource-item">
+          <input
+            type="checkbox"
+            :checked="isSelected(item.id)"
+            @change="toggle(item.id)"
+          />
+          <span class="name">{{ item.name }}</span>
+          <span class="meta">{{ item.location }} · {{ item.code }}</span>
+          <span v-if="item.disabled" class="tag">已停用</span>
+        </label>
+      </li>
+    </ul>
+    <p v-if="allSelected && items.length" class="muted">
+      已全选 {{ items.length }} 个资源。
+    </p>
+  </div>
+
+  <section v-if="cards.length" class="print-sheet" aria-label="地点码打印页">
+    <article v-for="card in cards" :key="card.id" class="code-card">
+      <img :src="card.image" :alt="`${card.name} 地点码`" />
+      <h3>{{ card.name }}</h3>
+      <p class="place">地点：{{ card.location }}</p>
+      <p class="code">编号：{{ card.code }}</p>
+      <p v-if="card.disabled" class="disabled">已停用</p>
+      <p class="url">{{ card.url }}</p>
+    </article>
+  </section>
+</template>
+
+<style scoped>
+.inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.resource-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px;
+}
+.resource-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.resource-item .name {
+  font-weight: 600;
+}
+.resource-item .meta {
+  color: var(--muted, #8b8b94);
+  font-size: 13px;
+}
+.tag {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(239, 68, 68, 0.15);
+  color: #fca5a5;
+}
+.print-sheet {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  padding: 16px;
+}
+.code-card {
+  break-inside: avoid;
+  page-break-inside: avoid;
+  border: 1px dashed #999;
+  border-radius: 8px;
+  padding: 12px;
+  text-align: center;
+}
+.code-card img {
+  width: 100%;
+  max-width: 220px;
+  height: auto;
+}
+.code-card h3 {
+  margin: 8px 0 4px;
+  font-size: 16px;
+}
+.code-card p {
+  margin: 2px 0;
+  font-size: 12px;
+}
+.code-card .disabled {
+  color: #b91c1c;
+  font-weight: 600;
+}
+.code-card .url {
+  color: #666;
+  word-break: break-all;
+}
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  .print-sheet {
+    padding: 0;
+    gap: 10mm;
+  }
+  .code-card {
+    border: 1px solid #444;
+  }
+  /* 打印时保证字号与二维码清晰：标题 15pt、正文 10pt、二维码不小于 55mm */
+  .code-card h3 {
+    font-size: 15pt;
+  }
+  .code-card p {
+    font-size: 10pt;
+  }
+  .code-card img {
+    max-width: 58mm;
+  }
+  @page {
+    size: A4;
+    margin: 10mm;
+  }
+}
+@media (max-width: 720px) {
+  .print-sheet {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+</style>

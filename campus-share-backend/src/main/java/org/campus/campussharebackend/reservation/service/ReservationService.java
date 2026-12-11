@@ -196,6 +196,23 @@ public class ReservationService {
         return new PageResponse<>(items, total, page, size);
     }
 
+    /**
+     * XIA-36/38：导出预约记录，筛选条件与 adminList 完全一致，但不分页。
+     */
+    @Transactional(readOnly = true)
+    public List<AdminReservationVO> adminExport(String location, LocalDate date, String status) {
+        CurrentUser user = currentUserProvider.require();
+        if (!"RESOURCE_ADMIN".equals(user.role())) {
+            throw new BusinessException(403, "FORBIDDEN", "无权限导出预约记录");
+        }
+        String normalizedStatus = normalizeStatus(status);
+        String normalizedLocation = location == null || location.isBlank() ? null : location.trim();
+        LocalDateTime from = date == null ? null : date.atStartOfDay();
+        LocalDateTime to = date == null ? null : date.plusDays(1).atStartOfDay();
+        return reservationMapper.listAdminForExport(normalizedLocation, from, to, normalizedStatus)
+                .stream().map(this::toAdminVO).toList();
+    }
+
     @Transactional(readOnly = true)
     public ReservationVO detail(long reservationId) {
         CurrentUser user = currentUserProvider.require();

@@ -7,6 +7,8 @@ import type { DisableResourceResult } from "../services/types";
 import { localDate, formatDateTime } from "../utils/presentation";
 import { useCampus } from "../composables/useCampus";
 import { authState } from "../stores/auth";
+import { exportsApi } from "../api/exports";
+import { errorMessage } from "../api/http";
 import type { Schedule, ScheduleType } from "../types/api";
 const {
   state,
@@ -28,6 +30,31 @@ function onDisabled(result: DisableResourceResult, selectedDate: string) {
   void refresh();
 }
 const submitting = ref(false);
+const exporting = ref(false);
+const exportError = ref("");
+
+async function exportSchedules(format: "xlsx" | "csv") {
+  if (isDemo) {
+    exportError.value = "演示模式不提供导出，请使用真实数据模式";
+    return;
+  }
+  if (!records.value.some((record) => record.type === "TEACHING")) {
+    exportError.value = "当前日期与资源没有可导出的课表记录（仅导出教学占用）";
+    return;
+  }
+  exporting.value = true;
+  exportError.value = "";
+  try {
+    await exportsApi.schedules(format, {
+      resourceId: resourceFilter.value,
+      date: date.value,
+    });
+  } catch (exception) {
+    exportError.value = errorMessage(exception);
+  } finally {
+    exporting.value = false;
+  }
+}
 const loading = ref(false);
 const loadError = ref("");
 const error = ref("");
@@ -243,6 +270,23 @@ const importDialog = ref<InstanceType<typeof ScheduleImportDialog> | null>(null)
         </option>
       </select></label
     >
+    <button
+      class="button secondary"
+      :disabled="exporting"
+      @click="exportSchedules('xlsx')"
+    >
+      {{ exporting ? "导出中…" : "导出 Excel" }}
+    </button>
+    <button
+      class="button secondary"
+      :disabled="exporting"
+      @click="exportSchedules('csv')"
+    >
+      导出 CSV
+    </button>
+    <span v-if="exportError" class="error-message" role="alert">{{
+      exportError
+    }}</span>
     <div class="admin-tip">
       <AppIcon
         name="info"

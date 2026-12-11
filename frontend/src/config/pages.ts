@@ -38,4 +38,12 @@ export const navigationPages = [
     roles: ["RESOURCE_ADMIN"],
     component: () => import("../views/ResourceManage.vue"),
   },
+  {
+    to: "/admin/place-codes",
+    name: "place-code-print",
+    label: "地点码打印",
+    icon: "grid",
+    roles: ["RESOURCE_ADMIN"],
+    component: () => import("../views/PlaceCodePrintView.vue"),
+  },
 ];
