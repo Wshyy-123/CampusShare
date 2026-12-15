@@ -1946,3 +1946,37 @@ table td {
 .scene-photo[data-resource-type="TABLE_TENNIS"] img {
   object-position: center 78%;
 }
+
+/* 地点码打印只保留纸张内容，不沿用屏幕上的导航和深色主题。 */
+@media print {
+  html:has(.place-code-print),
+  body:has(.place-code-print) {
+    color-scheme: light;
+    background: #fff !important;
+    color: #111;
+    margin: 0;
+  }
+  body:has(.place-code-print) .skip-link,
+  .place-code-print > .sidebar,
+  .place-code-print .topbar,
+  .place-code-print .page-footer,
+  .place-code-print .demo-banner,
+  .place-code-print .toast,
+  .place-code-print dialog,
+  .place-code-print .main-content > .inline-note {
+    display: none !important;
+  }
+  .app-shell.place-code-print,
+  .place-code-print .main-shell,
+  .place-code-print .main-content {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    background: #fff;
+    color: #111;
+  }
+}

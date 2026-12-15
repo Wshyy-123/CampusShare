@@ -3,7 +3,9 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 
-const server = await createServer({ root: resolve(dirname(fileURLToPath(import.meta.url)), ".."),
+const server = await createServer({
+  // Keep SSR checks from invalidating the running development server cache.
+  cacheDir: resolve(dirname(fileURLToPath(import.meta.url)), "../node_modules/.vite-checks", "check-seat-map"), root: resolve(dirname(fileURLToPath(import.meta.url)), ".."),
   envDir: false, mode: "test", appType: "custom", server: { middlewareMode: true } });
 const originalFetch = globalThis.fetch;
 const originalNow = Date.now;

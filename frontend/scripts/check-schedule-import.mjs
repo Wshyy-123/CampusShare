@@ -5,6 +5,8 @@ import { createServer } from "vite";
 import * as XLSX from "xlsx";
 
 const server = await createServer({
+  // Keep SSR checks from invalidating the running development server cache.
+  cacheDir: resolve(dirname(fileURLToPath(import.meta.url)), "../node_modules/.vite-checks", "check-schedule-import"),
   root: resolve(dirname(fileURLToPath(import.meta.url)), ".."),
   envDir: false,
   appType: "custom",

@@ -300,28 +300,45 @@ function print() {
     display: none !important;
   }
   .print-sheet {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     padding: 0;
-    gap: 10mm;
+    gap: 8mm;
   }
   .code-card {
     border: 1px solid #444;
+    padding: 3mm;
+    min-width: 0;
+    color: #111;
+    background: #fff;
   }
-  /* 打印时保证字号与二维码清晰：标题 15pt、正文 10pt、二维码不小于 55mm */
+  /* 两列为二维码保留实际55mm宽度，避免侧栏和三列布局压缩可扫描区域。 */
   .code-card h3 {
-    font-size: 15pt;
+    color: #111;
+    font-size: 12pt;
+    line-height: 1.25;
+    margin: 2mm 0 1mm;
+    overflow-wrap: anywhere;
   }
   .code-card p {
-    font-size: 10pt;
+    color: #111;
+    font-size: 9pt;
+    line-height: 1.3;
+    margin: 1mm 0;
+  }
+  .code-card .url {
+    font-size: 7.5pt;
   }
   .code-card img {
-    max-width: 58mm;
+    width: 55mm;
+    height: 55mm;
+    max-width: 100%;
   }
   @page {
     size: A4;
     margin: 10mm;
   }
 }
-@media (max-width: 720px) {
+@media screen and (max-width: 720px) {
   .print-sheet {
     grid-template-columns: repeat(2, 1fr);
   }
