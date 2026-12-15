@@ -3,6 +3,8 @@ import { createServer } from "vite";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 const server = await createServer({
+  // Keep SSR checks from invalidating the running development server cache.
+  cacheDir: resolve(dirname(fileURLToPath(import.meta.url)), "../node_modules/.vite-checks", "check-management"),
   root: resolve(dirname(fileURLToPath(import.meta.url)), ".."),
   server: { middlewareMode: true },
   appType: "custom",

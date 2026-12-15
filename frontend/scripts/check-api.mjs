@@ -7,6 +7,8 @@ import { renderToString } from "@vue/server-renderer";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const server = await createServer({
+  // Keep SSR checks from invalidating the running development server cache.
+  cacheDir: resolve(dirname(fileURLToPath(import.meta.url)), "../node_modules/.vite-checks", "check-api"),
   root,
   envDir: false,
   mode: "test",

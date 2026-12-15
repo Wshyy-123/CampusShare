@@ -40,7 +40,7 @@ async function signOut() {
 
 <template>
   <a class="skip-link" href="#main-content">跳转到内容</a>
-  <div class="app-shell">
+  <div class="app-shell" :class="{ 'place-code-print': route.name === 'place-code-print' }">
     <aside class="sidebar">
       <RouterLink class="brand" to="/resources" aria-label="校享首页"
         ><span class="brand-mark"><span /><span /><span /><span /></span

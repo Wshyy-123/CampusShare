@@ -6,6 +6,8 @@ import { createSSRApp, h } from "vue";
 import { renderToString } from "@vue/server-renderer";
 
 const server = await createServer({
+  // Keep SSR checks from invalidating the running development server cache.
+  cacheDir: resolve(dirname(fileURLToPath(import.meta.url)), "../node_modules/.vite-checks", "check-lifecycle"),
   root: resolve(dirname(fileURLToPath(import.meta.url)), ".."),
   envDir: false, mode: "test", appType: "custom",
   server: { middlewareMode: true },

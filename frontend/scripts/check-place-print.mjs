@@ -27,7 +27,9 @@ globalThis.__placePrintCheckService = { state: { resources: [] }, isDemo: false,
   if (fail) return undefined;
   return { items: resources.slice((query.page - 1) * 100, query.page * 100), total: resources.length, page: query.page, size: 100 };
 } };
-const server = await createServer({ root, envDir: false, mode: "test", appType: "custom", server: { middlewareMode: true },
+const server = await createServer({
+  // Keep SSR checks from invalidating the running development server cache.
+  cacheDir: resolve(dirname(fileURLToPath(import.meta.url)), "../node_modules/.vite-checks", "check-place-print"), root, envDir: false, mode: "test", appType: "custom", server: { middlewareMode: true },
   plugins: [{ name: "print-check-service", resolveId(id) { if (id === "virtual:print-check-service") return "\0print-check-service"; },
     load(id) { if (id === "\0print-check-service") return "export const useCampus=()=>globalThis.__placePrintCheckService"; } }] });
 try {
