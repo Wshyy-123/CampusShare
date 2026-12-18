@@ -75,6 +75,7 @@ export function useCampus() {
         await service.loadBookings(...args);
         return true;
       })) ?? false,
+    recentSeatIds: service.recentSeatIds,
     loadAvailability: async (id: string, date: string) =>
       (await run(async () => {
         await service.loadAvailability(id, date);
@@ -94,6 +95,7 @@ export function useCampus() {
       ...args: Parameters<typeof service.checkOutAtPlace>
     ) => run(() => service.checkOutAtPlace(...args)),
     slots: service.slots,
+    freeMinutes: (id:string,date:string)=>service.freeMinutes?.(id,date) ?? [],
     isPeriodAvailable: service.isPeriodAvailable,
     blocks: service.blocks,
     reserve: async (...args: Parameters<typeof service.reserve>) =>

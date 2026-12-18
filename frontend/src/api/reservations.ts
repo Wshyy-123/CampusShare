@@ -5,14 +5,24 @@ import type {
   PageData,
   Reservation,
 } from "../types/api";
-import { queryString, request } from "./http";
+import { confirmOverlap } from "../utils/confirmOverlap";
+import { HttpError, queryString, request } from "./http";
 
 export const reservationsApi = {
-  create(payload: CreateReservationPayload): Promise<Reservation> {
-    return request<Reservation>("/reservations", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
+  async create(payload: CreateReservationPayload): Promise<Reservation> {
+    let overlapConfirmation: string | undefined;
+    for (;;) {
+      try {
+        return await request<Reservation>("/reservations", {
+          method: "POST", body: JSON.stringify({ ...payload, overlapConfirmation }),
+        });
+      } catch (error) {
+        if (!(error instanceof HttpError) || error.code !== "PERSONAL_OVERLAP" ||
+            typeof error.data !== "string" || error.data === overlapConfirmation) throw error;
+        if (!await confirmOverlap(error.message)) throw new HttpError("EDIT_BOOKING", "已返回修改，未提交预约");
+        overlapConfirmation = error.data;
+      }
+    }
   },
 
   mine(params: {

@@ -114,6 +114,8 @@ export interface CourseConflictDetails {
 }
 
 export interface CreateReservationPayload {
+  attendees?: string[];
+  proof?: string;
   resourceId: string;
   startTime: string;
   endTime: string;

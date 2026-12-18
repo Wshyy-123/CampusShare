@@ -65,7 +65,9 @@ public class ResourceService {
         var blocks = resourceMapper.listBlocksForDate(resourceId, dayStart, dayEnd);
         var reservations = resourceMapper.listActiveReservationsForDate(resourceId, dayStart, dayEnd);
         LocalDateTime now = TimeFormats.now(clock);
-        var available = resource.isEnabled() && targetDate.equals(now.toLocalDate())
+        var available = resource.isEnabled() && (targetDate.equals(now.toLocalDate())
+                || (("LIBRARY_SEAT".equals(resource.getResourceType()) ||
+                    org.campus.campussharebackend.reservation.service.LibrarySpaces.supports(resource.getResourceType())) && targetDate.equals(now.toLocalDate().plusDays(1))))
                 ? AvailabilityCalculator.free(openings, blocks, reservations, dayStart.isAfter(now) ? dayStart : now, dayEnd)
                 : List.<IntervalVO>of();
         return new AvailabilityVO(

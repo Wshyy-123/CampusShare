@@ -9,6 +9,38 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface ReservationRepository {
+    @org.apache.ibatis.annotations.Update("UPDATE reservation SET check_in_at=#{now} WHERE id=#{id}")
+    void autoEnter(@Param("id") long id, @Param("now") LocalDateTime now);
+
+    @org.apache.ibatis.annotations.Select("SELECT id FROM app_user WHERE id=#{id} FOR UPDATE")
+    Long lockOwner(@Param("id") long id);
+
+    List<ReservationRow> personal(@Param("owner") long owner, @Param("mode") String mode,
+                                  @Param("start") LocalDateTime start, @Param("end") LocalDateTime end,
+                                  @Param("exclude") Long exclude);
+
+    record Incident(String reservationId, String name, String reason, LocalDateTime occurredAt) {}
+
+    @org.apache.ibatis.annotations.Select("""
+            SELECT CAST(v.reservation_id AS CHAR(30)), r.name, v.violation_type, v.occurred_at
+            FROM violation_record v JOIN reservation b ON b.id=v.reservation_id
+            JOIN resource r ON r.id=b.resource_id
+            LEFT JOIN credit_appeal a ON a.violation_id=v.id
+            WHERE COALESCE(a.decision,'')!='APPROVED' AND v.user_id=#{owner} AND b.user_id=#{owner} AND v.occurred_at BETWEEN #{since} AND #{now}
+            ORDER BY v.occurred_at DESC
+            """)
+    List<Incident> incidents(@Param("owner") long owner, @Param("since") LocalDateTime since,
+                             @Param("now") LocalDateTime now);
+
+    @org.apache.ibatis.annotations.Select("""
+            SELECT COUNT(DISTINCT b.id) FROM reservation b JOIN reservation_event e ON e.reservation_id=b.id
+            WHERE b.user_id=#{owner} AND e.event_type='COMPLETED'
+              AND NOT EXISTS (SELECT 1 FROM violation_record v WHERE v.reservation_id=b.id)
+              AND e.occurred_at BETWEEN #{since} AND #{now}
+            """)
+    int completed(@Param("owner") long owner, @Param("since") LocalDateTime since,
+                  @Param("now") LocalDateTime now);
+
 
     ReservationRecord findByUserAndClientRequestId(@Param("userId") long userId,
                                                    @Param("clientRequestId") String clientRequestId);

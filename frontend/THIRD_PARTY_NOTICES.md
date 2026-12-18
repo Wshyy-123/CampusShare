@@ -18,7 +18,14 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 The locally hosted variable Latin font in public/fonts/geist-latin.woff2 is Geist from Vercel, distributed under the SIL Open Font License 1.1. The full license is included at public/fonts/Geist-OFL.txt. Source: https://github.com/google/fonts/tree/main/ofl/geist ; font distribution: Google Fonts. Chinese text uses the device's existing Chinese sans-serif font.
 
-## Illustrative space photographs
+## Generated venue illustrations
+
+The current login, discovery, library map and reservation views use local WebP assets in
+`public/images/spaces/campus/`. These are AI-generated illustrations created with OpenAI ImageGen,
+not photographs of the named facilities. They do not represent room capacity or current occupancy.
+The small reading-area files are thumbnails of the corresponding images.
+
+## Earlier illustrative space photographs
 
 Downloaded on 2026-11-16 and hosted locally so the product does not require external image services at runtime. Images are generic scenario illustrations, not photographs of the actual campus or the named room. They do not change resource data, capacities or availability.
 

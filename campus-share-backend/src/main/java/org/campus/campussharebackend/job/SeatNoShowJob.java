@@ -29,7 +29,7 @@ public class SeatNoShowJob {
     // 启动立即补查停机积压；单条事务失败后继续，下一轮重试。
     @Scheduled(fixedDelayString = "${campusshare.seat-no-show.scan-delay-ms:30000}", initialDelay = 0)
     public void scan() {
-        var cutoff = TimeFormats.now(clock).minusMinutes(30);
+        var cutoff = TimeFormats.now(clock);
         long afterId = 0;
         while (true) {
             var batch = mapper.findExpiredSeats(cutoff, afterId, 100);

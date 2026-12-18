@@ -6,6 +6,7 @@ import { reservationsApi } from "../api/reservations";
 import type { Reservation } from "../types/api";
 import { useCampus } from "../composables/useCampus";
 import { useCurrentTime } from "../composables/useCurrentTime";
+import {roomRules,multiLink} from "../utils/librarySpaces";
 import LibraryCardPanel from "../components/LibraryCardPanel.vue";
 import { authState } from "../stores/auth";
 import PlaceCodeDialog from "../components/PlaceCodeDialog.vue";
@@ -33,9 +34,11 @@ const isSports = computed(
 );
 const isDiscussionRoom = computed(() => reservation.value?.resourceType === "DISCUSSION_ROOM");
 
-// 取消规则保持不变：座位不能主动取消，仅未开始的体育/教室/讨论室可取消
+// 座位按到馆截止时间，其余场地按预约开始时间。
 const canCancel = computed(() => {
   const current = reservation.value;
+  if (current?.resourceType==="LIBRARY_SEAT") return current.status==="RESERVED" &&
+    !!current.arrivalDeadline && now.value<Date.parse(current.arrivalDeadline);
   if (
     !current ||
     (!isSports.value &&
@@ -230,6 +233,9 @@ onBeforeUnmount(() => {
         </dl>
       </section>
 
+      <button v-if="canCancel && reservation.resourceType==='LIBRARY_SEAT'" class="button secondary" :disabled="actionLoading" @click="cancel">取消座位预约</button>
+      <p v-if="reservation.resourceType==='LIBRARY_SEAT' && (actionMessage || actionError)" role="status">{{actionMessage || actionError}}</p>
+      <RouterLink v-if="roomRules[reservation.resourceType]" class="button primary" :to="multiLink()">查看申请、签到与取消</RouterLink>
       <LibraryCardPanel
         v-if="reservation.resourceType === 'LIBRARY_SEAT'"
         :reservation="reservation"
@@ -307,7 +313,7 @@ onBeforeUnmount(() => {
 /* 【修改点 6】：新增超时警告的红色文本样式 */
 /* ========================================== */
 .text-red {
-  color: #f56c6c;
+  color: var(--danger-text);
   font-weight: bold;
 }
 </style>

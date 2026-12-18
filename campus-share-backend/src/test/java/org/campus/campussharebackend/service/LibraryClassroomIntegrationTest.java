@@ -36,7 +36,10 @@ class LibraryClassroomIntegrationTest extends IntegrationTestBase {
     @Autowired SportsNoShowService venues;
     @MockitoSpyBean ReservationRepository history;
 
-    @AfterEach void restoreType() { jdbcTemplate.update("UPDATE resource SET resource_type='TENNIS' WHERE id=401"); }
+    @AfterEach void restoreType() {
+        org.campus.campussharebackend.reservation.service.LibraryGate.set(1,NOW,false);
+        org.campus.campussharebackend.reservation.service.LibraryGate.set(2,NOW,false);
+        jdbcTemplate.update("UPDATE resource SET resource_type='TENNIS' WHERE id=401"); }
     private long booking(long owner, long resource, String status, LocalDateTime start, LocalDateTime end) {
         long id = insertReservation(owner, resource, UUID.randomUUID().toString(), start, end, status, null,
                 status.equals("CHECKED_IN") ? NOW.minusMinutes(1) : null);
@@ -128,17 +131,20 @@ class LibraryClassroomIntegrationTest extends IntegrationTestBase {
         assertThat(events(id)).isEqualTo(1);assertThat(state(next)).isEqualTo("RESERVED"); assertThat(violations()).isZero();
         assertThat(jdbcTemplate.queryForObject("SELECT check_out_at FROM reservation WHERE id=?",LocalDateTime.class,id)).isEqualTo(NOW);
     }
-    @Test void exitAllowsOverdueCheckedInUseButNotUnconfirmedOrCancelledBooking() throws Exception {
+    @Test void closedSeatCannotBeSignedOutLate() throws Exception {
         long overdue=booking(1,101,"CHECKED_IN",NOW.minusHours(2),NOW.minusHours(1));
-        card(overdue,"check-out",101).andExpect(status().isOk());
+        card(overdue,"check-out",101).andExpect(status().isConflict());
+        cards.expireSeat(new LifecycleMapper.Candidate(overdue,101));
+        assertThat(state(overdue)).isEqualTo("COMPLETED");
+        assertThat(violations()).isOne();
         long reserved=seat("RESERVED");card(reserved,"check-out",101).andExpect(status().isConflict());
         long cancelled=seat("CANCELLED");card(cancelled,"check-out",101).andExpect(status().isConflict());
     }
-    @Test void libraryActiveCancellationAndOldTrustUserIdRoutesAreUnavailable() throws Exception {
-        long id=seat("RESERVED");cancel(id).andExpect(status().isConflict());
+    @Test void seatCancellationRequiresSharedAuthenticatedRoute() throws Exception {
+        long id=seat("RESERVED");cancel(id).andExpect(status().isOk());
         mockMvc.perform(post("/api/v1/library/check-in").param("userId","1").with(csrf())).andExpect(status().isNotFound());
         mockMvc.perform(post("/api/v1/library/cancel").param("id",""+id).with(csrf())).andExpect(status().isNotFound());
-        assertThat(state(id)).isEqualTo("RESERVED"); assertThat(events(id)).isZero();
+        assertThat(state(id)).isEqualTo("CANCELLED"); assertThat(events(id)).isOne();
     }
     @Test void checkInProtectsAgainstTheSeatNoShowTask() throws Exception {
         long id=seat("RESERVED");card(id,"check-in",101).andExpect(status().isOk());
@@ -199,9 +205,86 @@ class LibraryClassroomIntegrationTest extends IntegrationTestBase {
     @Test void releasedSeatAndClassroomCanActuallyBeRebooked() throws Exception {
         long seat=booking(1,101,"CHECKED_IN",NOW.plusMinutes(1),NOW.plusHours(1));card(seat,"check-out",101).andExpect(status().isOk());
         long room=classroom("RESERVED",1);cancel(room).andExpect(status().isOk());
-        for(long resource:List.of(101L,401L))mockMvc.perform(post("/api/v1/reservations").with(user("student02")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"resourceId\":\""+resource+"\",\"startTime\":\""+iso(NOW.plusMinutes(1))+"\",\"endTime\":\""+iso(NOW.plusHours(1))+"\",\"clientRequestId\":\""+UUID.randomUUID()+"\"}")).andExpect(status().isCreated());
+        for (long resource : List.of(101L,401L)) {
+            var payload = objectMapper.createObjectNode().put("resourceId", String.valueOf(resource))
+                    .put("startTime", iso(resource==101 ? NOW.toLocalDate().atStartOfDay() : NOW.plusMinutes(1))).put("endTime", iso(resource==101 ? NOW.toLocalDate().plusDays(1).atStartOfDay() : NOW.plusHours(1)))
+                    .put("clientRequestId", UUID.randomUUID().toString());
+            var postBooking = post("/api/v1/reservations").with(user("student02")).with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON);
+            if (resource == 401L) {
+                var warning = mockMvc.perform(postBooking.content(payload.toString()))
+                        .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PERSONAL_OVERLAP"))
+                        .andReturn().getResponse();
+                assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM reservation WHERE user_id=2", Integer.class)).isOne();
+                payload.put("overlapConfirmation", objectMapper.readTree(warning.getContentAsByteArray()).path("data").asText());
+            }
+            mockMvc.perform(postBooking.content(payload.toString())).andExpect(status().isCreated());
+            mockMvc.perform(postBooking.content(payload.toString())).andExpect(status().isOk());
+        }
+        mockMvc.perform(get("/api/v1/reservations/dashboard").with(user("student02")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.today.length()").value(2))
+                .andExpect(jsonPath("$.data.recent[0].resourceId").value("401"));
+        mockMvc.perform(get("/api/v1/reservations/dashboard")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.completed").value(1)).andExpect(jsonPath("$.data.today.length()").value(0));
     }
+
+    @Test void personalDashboardCountsOnlyOwnIncidents() throws Exception {
+        long id = booking(1,101,"CANCELLED",NOW.minusHours(1),NOW);
+        jdbcTemplate.update("INSERT INTO violation_record(reservation_id,user_id,violation_type,occurred_at) VALUES (?,1,'NO_SHOW',?)",id,NOW);
+        mockMvc.perform(get("/api/v1/reservations/dashboard")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.incidents[0].reason").value("NO_SHOW"));
+        mockMvc.perform(get("/api/v1/reservations/dashboard").with(user("student02")))
+                .andExpect(jsonPath("$.data.incidents.length()").value(0));
+        mockMvc.perform(get("/api/v1/reservations/dashboard").with(user("admin01"))).andExpect(status().isForbidden());
+    }
+    @Test void concurrentPersonalBookingsRequireOneConfirmation() throws Exception {
+        var results = new java.util.concurrent.ConcurrentLinkedQueue<Integer>();
+        java.util.function.LongConsumer create = resource -> {
+            try {
+                var payload = objectMapper.createObjectNode().put("resourceId", String.valueOf(resource))
+                        .put("startTime", iso(resource==101 ? NOW.toLocalDate().atStartOfDay() : NOW.plusMinutes(1))).put("endTime", iso(resource==101 ? NOW.toLocalDate().plusDays(1).atStartOfDay() : NOW.plusHours(1)))
+                        .put("clientRequestId", UUID.randomUUID().toString());
+                var response = mockMvc.perform(post("/api/v1/reservations").with(user("student02")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(payload.toString())).andReturn().getResponse();
+                if (response.getStatus() == 409) assertThat(response.getContentAsString()).contains("PERSONAL_OVERLAP");
+                results.add(response.getStatus());
+            } catch (Exception e) { throw new AssertionError(e); }
+        };
+        race(() -> create.accept(101), () -> create.accept(401));
+        assertThat(results).containsExactlyInAnyOrder(201,409);
+    }
+
+    @Test void temporaryLeaveKeepsSeatAndReturnEndsBreak() {
+        long id=seat("CHECKED_IN");
+        assertThat(cards.pause(1,id,101,"start").state()).isEqualTo("TEMP_LEAVE");
+        assertThat(cards.pause(1,id,101,"exit").state()).isEqualTo("TEMP_EXIT");
+        assertThat(cards.pause(1,id,101,"return").state()).isEqualTo("INSIDE");
+        cards.expireSeat(new LifecycleMapper.Candidate(id,101));
+        assertThat(state(id)).isEqualTo("CHECKED_IN");
+        assertThat(violations()).isZero();
+    }
+
+    @Test void missingExitSwipeOnReturnReleasesOnce() {
+        long id=seat("CHECKED_IN");
+        cards.pause(1,id,101,"start");
+        assertThat(cards.pause(1,id,101,"return").state()).isEqualTo("RELEASED");
+        assertThat(violations()).isOne();
+        assertThat(state(id)).isEqualTo("COMPLETED");
+    }
+
+    @Autowired LifecycleMapper library;
+    @Test void temporaryLeaveExpiresAtSixtyMinutes() {
+        long id=booking(1,101,"CHECKED_IN",NOW.minusHours(2),NOW.plusHours(1));
+        cards.pause(1,id,101,"start");
+        jdbcTemplate.update("UPDATE reservation_event SET occurred_at=? WHERE reservation_id=?",NOW.minusMinutes(60),id);
+        var rows=library.endingSeats(NOW,NOW.minusMinutes(60),0);
+        assertThat(rows).hasSize(1);
+        cards.expireSeat(rows.getFirst());
+        cards.expireSeat(rows.getFirst());
+        assertThat(state(id)).isEqualTo("COMPLETED");
+        assertThat(violations()).isOne();
+    }
+
     private void race(Runnable first,Runnable second)throws Exception {
         var go=new CountDownLatch(1);
         try(var pool=Executors.newFixedThreadPool(2)) {

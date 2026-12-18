@@ -17,9 +17,9 @@ import org.springframework.test.annotation.DirtiesContext;
 class SeatNoShowSchedulingIntegrationTest extends IntegrationTestBase {
     @Test
     void applicationSchedulerReleasesWithoutHttpOrManualInvocation() {
-        LocalDateTime start = tomorrowAt(14, 0);
+        LocalDateTime start = LocalDateTime.now(ZONE).minusDays(1).withHour(14);
         long id = insertReservation(1, 101, "scheduled-release", start, start.plusHours(1), "RESERVED", null, null);
-        LocalDateTime accepted = LocalDateTime.now(ZONE).minusMinutes(31);
+        LocalDateTime accepted = start.minusMinutes(31);
         jdbcTemplate.update("UPDATE reservation SET accepted_at = ?, arrival_deadline = ? WHERE id = ?", accepted, accepted.plusMinutes(30), id);
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
             assertThat(jdbcTemplate.queryForObject("SELECT status FROM reservation WHERE id = ?", String.class, id)).isEqualTo("CANCELLED");

@@ -35,7 +35,11 @@ public abstract class IntegrationTestBase {
 
     @BeforeEach
     void resetData() {
+        jdbcTemplate.update("DELETE FROM library_attendee");
+        jdbcTemplate.update("DELETE FROM library_application");
         jdbcTemplate.update("DELETE FROM resource_schedule_event");
+        jdbcTemplate.update("DELETE FROM credit_appeal");
+        jdbcTemplate.update("DELETE FROM resource_favorite");
         jdbcTemplate.update("DELETE FROM violation_record");
         jdbcTemplate.update("DELETE FROM reservation_event");
         jdbcTemplate.update("DELETE FROM reservation");

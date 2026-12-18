@@ -27,13 +27,14 @@ const form = reactive<ResourceDraft>({
   area: "",
   floor: null,
 });
+import { roomRules } from "../utils/librarySpaces";
 const resourceTypes = [
+  ...Object.entries(roomRules).map(([value,r])=>({value,label:r.label})),
   { value: "LIBRARY_SEAT", label: "图书馆座位" },
   { value: "CLASSROOM", label: "教室" },
   { value: "BADMINTON", label: "羽毛球场" },
   { value: "TABLE_TENNIS", label: "乒乓球台" },
   { value: "TENNIS", label: "网球场" },
-  { value: "DISCUSSION_ROOM", label: "讨论室" },
 ];
 const typeLabels = Object.fromEntries(
   resourceTypes.map((type) => [type.value, type.label]),
@@ -328,8 +329,17 @@ onMounted(refresh);
             v-model="form.area"
             class="input"
             maxlength="50"
-            placeholder="例如：东区 / 靠窗"
-        /></label>
+            :list="form.resourceType === 'LIBRARY_SEAT' ? 'library-areas' : undefined"
+            :placeholder="form.resourceType === 'LIBRARY_SEAT' ? '例如：综合阅览区' : '例如：东区'"
+          />
+          <datalist v-if="form.resourceType === 'LIBRARY_SEAT'" id="library-areas">
+            <option value="综合阅览区" />
+            <option value="人文社科阅览区" />
+            <option value="自然科学阅览区" />
+            <option value="报刊阅览区" />
+            <option value="电子阅览区" />
+          </datalist>
+        </label>
         <label class="form-field"
           >楼层<input
             v-model.number="form.floor"

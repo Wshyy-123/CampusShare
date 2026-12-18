@@ -1,8 +1,9 @@
+import { roomRules } from "./librarySpaces";
 export const kindLabels = {
   LIBRARY_SEAT: "图书馆座位",
   CLASSROOM: "空闲教室",
   SPORTS: "体育场所",
-  DISCUSSION_ROOM: "图书馆讨论室",
+  DISCUSSION_ROOM: "多元空间",
 };
 export const stateLabels = {
   RESERVED: "待签到",
@@ -12,6 +13,7 @@ export const stateLabels = {
 };
 
 const cancellationLabels: Record<string, string> = {
+  REVIEW_REJECTED:"审核未通过", REVIEW_EXPIRED:"审核超时",
   USER_CANCEL: "本人取消",
   NO_SHOW: "未到超时",
   RESOURCE_DISABLED: "资源停用",
@@ -53,12 +55,12 @@ export function formatDateTime(iso: string): string {
 
 export const rules = {
   DISCUSSION_ROOM: [
-    "按整间讨论室预约，仅可预约当天尚未开始的开放时段。",
-    "开始前可主动取消并立即释放；不套用座位30分钟或教室/体育15分钟签到规则。",
+    "在图书馆的多元空间预约中查看审核及签到人数，开始前后 15 分钟签到。",
+    "已达到最低签到人数，到期自动释放。",
   ],
   LIBRARY_SEAT: [
-    "预约成功起 30 分钟内模拟刷卡入场。",
-    "不支持主动取消；入场后刷卡离场立即结束并释放座位。",
+    "按详情截止时间刷卡入馆，次日预约须在次日 08:00 前入馆。",
+    "签到截止前未签到可取消。暂离保留 60 分钟，正常刷卡离场立即释放。",
   ],
   CLASSROOM: [
     "预约账户扫描对应教室码签到。",
@@ -71,6 +73,7 @@ export const rules = {
 };
 
 export function resourceTypeLabel(type: string): string {
+  if(roomRules[type])return roomRules[type].label;
   return (
     (
       {

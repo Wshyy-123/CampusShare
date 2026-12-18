@@ -19,15 +19,15 @@ import org.springframework.security.test.context.support.WithMockUser;
 class ReservationBoundaryIntegrationTest extends BookingClockTestBase {
     @Test
     void adjacentOpeningsAllowTheSameRangeShownAsAvailable() throws Exception {
-        jdbcTemplate.update("DELETE FROM resource_opening WHERE resource_id=101");
-        jdbcTemplate.update("INSERT INTO resource_opening(resource_id,start_at,end_at) VALUES(101,?,?),(101,?,?)", tomorrowAt(9,0),tomorrowAt(9,30),tomorrowAt(9,30),tomorrowAt(10,0));
-        create(101, tomorrowAt(9,0), tomorrowAt(10,0), "adjacent-openings").andExpect(status().isCreated());
+        jdbcTemplate.update("DELETE FROM resource_opening WHERE resource_id=401");
+        jdbcTemplate.update("INSERT INTO resource_opening(resource_id,start_at,end_at) VALUES(401,?,?),(401,?,?)", tomorrowAt(9,0),tomorrowAt(9,30),tomorrowAt(9,30),tomorrowAt(10,0));
+        create(401, tomorrowAt(9,0), tomorrowAt(10,0), "adjacent-openings").andExpect(status().isCreated());
     }
     @Test
     void rejectsPastStartEvenWithAnOpening() throws Exception {
         LocalDateTime start = LocalDate.now(ZONE).minusDays(1).atTime(10, 0);
-        jdbcTemplate.update("INSERT INTO resource_opening(resource_id,start_at,end_at) VALUES(101,?,?)", start, start.plusHours(2));
-        create(101, start, start.plusHours(1), "past-start")
+        jdbcTemplate.update("INSERT INTO resource_opening(resource_id,start_at,end_at) VALUES(401,?,?)", start, start.plusHours(2));
+        create(401, start, start.plusHours(1), "past-start")
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_ARGUMENT"));
     }
 

@@ -73,7 +73,10 @@ try {
     false,
     "future-day booking rejected in demo",
   );
-  assert.equal(demo.state.resources.length, 6);
+  assert.deepEqual(
+    new Set(demo.state.resources.filter(r => r.kind === "LIBRARY_SEAT").map(r => r.area)),
+    new Set(["综合阅览区", "人文社科阅览区", "自然科学阅览区", "报刊阅览区", "电子阅览区"]),
+  );
   assert.deepEqual(demo.slots("2", ""), []);
   assert.equal(await demo.reserve("2", date, 9), false, "teaching conflict");
   assert.equal(await demo.reserve("3", date, 14), false, "external conflict");
@@ -224,7 +227,10 @@ try {
     "virtual:baseline-router",
   );
   const expected = {
-    "/resources": ["靠窗 A12", "羽毛球 2 号场"],
+    "/profile": ["个人中心"],
+    "/admin/overview": ["管理首页"],
+    "/home": ["今天的安排", "预约场地", "图书馆座位"],
+    "/resources": ["选择空间", "图书馆", "座位预约", "多元空间预约", "教室", "体育场所", "图书馆座位图"],
     "/bookings": ["本地演示预约", "12:00"],
     "/admin/schedules": ["占用时段管理", "模拟教务课表"],
     "/admin/resources": ["资源管理", "新增资源"],
@@ -245,6 +251,14 @@ try {
     await router.isReady();
     const app = createSSRApp({ render: () => h(App) }).use(router);
     const html = await renderToString(app);
+    assert.doesNotMatch(html, /校园工作台|让校园空间被好好使用|场景配图由 AI 生成/);
+    if (page.to === "/resources") assert.doesNotMatch(html, /全部空间|图书馆选座|查看座位图|discovery-hero|reservation-preview|bottom-tip|EXPLORE \/ 选择空间/);
+    if (page.to === "/bookings") {
+      assert.match(html, /预约记录/);
+      assert.doesNotMatch(html, /MY SCHEDULE|安排好每一段校园时间|查看使用安排|去发现空间</);
+    }
+    if (page.to === "/profile") assert.doesNotMatch(html, /换设备登录也能查看/);
+    if (page.to === "/home") assert.doesNotMatch(html, /· 校园日程/);
     for (const content of [...expected[page.to], "前端交互演示"])
       assert.ok(html.includes(content), `${page.to}: ${content}`);
     console.log(`PASS: ${page.to} route and populated component rendering`);

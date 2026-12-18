@@ -1,6 +1,11 @@
 // 同学增加主功能时，在这里注册页面、标题与导航；局部表单使用弹窗，不额外开浏览器窗口。
 export const navigationPages = [
   {
+    to: "/home", name: "home", label: "首页", icon: "book",
+    roles: ["STUDENT", "TEACHER"],
+    component: () => import("../views/HomeView.vue"),
+  },
+  {
     to: "/resources",
     name: "resources",
     label: "发现空间",
@@ -12,7 +17,18 @@ export const navigationPages = [
     name: "bookings",
     label: "我的预约",
     icon: "calendar",
+    roles: ["STUDENT", "TEACHER"],
     component: () => import("../views/MyReservations.vue"),
+  },
+  {
+    to: "/profile", name: "profile", label: "个人中心", icon: "users",
+    roles: ["STUDENT", "TEACHER"],
+    component: () => import("../views/MemberView.vue"),
+  },
+  {
+    to: "/admin/overview", name: "admin-overview", label: "管理首页", icon: "grid",
+    roles: ["RESOURCE_ADMIN"],
+    component: () => import("../views/MemberView.vue"),
   },
   {
     to: "/admin/reservations",

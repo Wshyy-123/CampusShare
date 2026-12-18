@@ -224,36 +224,15 @@ h3 {
   text-align: center;
   background: #252924;
 }
-.scope-link {
-  margin-top: auto;
-  padding: 32px 10px 20px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: #a7b4a3;
-  text-align: left;
-}
-.scope-link svg:last-child {
-  margin-left: auto;
-}
-.scope-link:hover {
-  color: var(--accent);
-}
 .sidebar-footer {
   display: flex;
+  margin-top: auto;
   gap: 10px;
   align-items: center;
   border-top: 1px solid #2c302b;
   padding: 22px 8px 0;
   font-size: 10px;
   color: #bcc6b9;
-}
-.sidebar-footer small {
-  display: block;
-  font-size: 10px;
-  color: #889882;
-  margin-top: 4px;
 }
 .small-brand {
   font-size: 25px;
@@ -1749,8 +1728,7 @@ h3 {
     height: 10px;
   }
   .workspace-label,
-  .sidebar-footer,
-  .scope-link {
+  .sidebar-footer {
     display: none;
   }
   .main-nav {

@@ -30,7 +30,7 @@ public class SeatNoShowService {
         var now = TimeFormats.now(clock);
         if (reservation == null || reservation.resourceId() != candidate.resourceId()
                 || !"RESERVED".equals(reservation.status()) || reservation.checkInAt() != null
-                || !SeatArrivalDeadline.expired(reservation.acceptedAt(), now)) {
+                || !SeatArrivalDeadline.expired(reservation.acceptedAt(), reservation.startAt(), reservation.endAt(), now)) {
             return false;
         }
         if (mapper.cancel(reservation.id(), "NO_SHOW", now) != 1) {

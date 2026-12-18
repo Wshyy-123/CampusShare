@@ -179,4 +179,21 @@
         <include refid="adminFilter"/>
         ORDER BY res.start_at DESC, res.id DESC
     </select>
+
+    <select id="personal" resultType="org.campus.campussharebackend.reservation.entity.ReservationRow">
+        SELECT <include refid="reservationColumns"/>, r.name AS resource_name, r.resource_type, r.location, r.unit_label
+        FROM reservation res JOIN resource r ON r.id=res.resource_id
+        WHERE res.user_id=#{owner}
+        <choose>
+            <when test="mode == 'recent'">
+                ORDER BY res.created_at DESC, res.id DESC LIMIT 100
+            </when>
+            <otherwise>
+                AND res.status IN ('RESERVED','CHECKED_IN')
+                AND res.start_at &lt; #{end} AND res.end_at &gt; #{start}
+                <if test="exclude != null">AND res.resource_id != #{exclude}</if>
+                ORDER BY res.start_at, res.id
+            </otherwise>
+        </choose>
+    </select>
 </mapper>

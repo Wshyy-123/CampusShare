@@ -219,6 +219,7 @@ onBeforeUnmount(() => {
           记录签退
         </button>
         <RouterLink
+          v-if="authState.user?.role !== 'RESOURCE_ADMIN'"
           class="button secondary"
           :to="`/bookings/${booking.reservationId}`"
           >预约详情</RouterLink
@@ -237,7 +238,8 @@ onBeforeUnmount(() => {
         @click="retry"
       >
         重新核验</button
-      ><RouterLink class="button secondary" to="/bookings">我的预约</RouterLink>
+      ><RouterLink v-if="authState.user?.role === 'RESOURCE_ADMIN'" class="button secondary" to="/admin/reservations">预约查询</RouterLink>
+      <RouterLink v-else class="button secondary" to="/bookings">我的预约</RouterLink>
     </div>
   </section>
 </template>

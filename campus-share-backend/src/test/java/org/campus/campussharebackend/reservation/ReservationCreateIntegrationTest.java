@@ -50,11 +50,11 @@ class ReservationCreateIntegrationTest extends BookingClockTestBase {
         mockMvc.perform(post("/api/v1/reservations")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(101, start, end, "create-ok-001")))
+                        .content(body(401, start, end, "create-ok-001")))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.code").value("OK"))
                 .andExpect(jsonPath("$.data.reservationId").isString())
-                .andExpect(jsonPath("$.data.resourceId").value("101"))
+                .andExpect(jsonPath("$.data.resourceId").value("401"))
                 .andExpect(jsonPath("$.data.status").value("RESERVED"))
                 .andExpect(jsonPath("$.data.startTime").value(iso(start)))
                 .andExpect(jsonPath("$.data.endTime").value(iso(end)))
@@ -70,7 +70,7 @@ class ReservationCreateIntegrationTest extends BookingClockTestBase {
         MvcResult result = mockMvc.perform(post("/api/v1/reservations")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(101, start, start.plusHours(1), "seat-deadline-001")))
+                        .content(body(101, tomorrowAt(0,0), tomorrowAt(0,0).plusDays(1), "seat-deadline-001")))
                 .andExpect(status().isCreated())
                 .andReturn();
         JsonNode data = objectMapper.readTree(result.getResponse().getContentAsString()).path("data");
@@ -99,13 +99,13 @@ class ReservationCreateIntegrationTest extends BookingClockTestBase {
         LocalDateTime end = start.plusHours(1);
         mockMvc.perform(post("/api/v1/reservations").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(101, start, end, "overlap-owner-001")))
+                        .content(body(401, start, end, "overlap-owner-001")))
                 .andExpect(status().isCreated());
 
         mockMvc.perform(post("/api/v1/reservations").with(csrf())
                         .with(user("student02"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(101, start, end, "overlap-other-001")))
+                        .content(body(401, start, end, "overlap-other-001")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("RESERVATION_CONFLICT"));
     }
@@ -114,7 +114,7 @@ class ReservationCreateIntegrationTest extends BookingClockTestBase {
     void idempotentReplayReturnsSameReservation() throws Exception {
         LocalDateTime start = tomorrowAt(10, 0);
         LocalDateTime end = start.plusHours(1);
-        String body = body(101, start, end, "idempotent-001");
+        String body = body(401, start, end, "idempotent-001");
 
         MvcResult first = mockMvc.perform(post("/api/v1/reservations").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(body))
@@ -137,12 +137,12 @@ class ReservationCreateIntegrationTest extends BookingClockTestBase {
         String clientRequestId = "idempotent-different-001";
         mockMvc.perform(post("/api/v1/reservations").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(101, start, start.plusHours(1), clientRequestId)))
+                        .content(body(401, start, start.plusHours(1), clientRequestId)))
                 .andExpect(status().isCreated());
 
         mockMvc.perform(post("/api/v1/reservations").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(101, start, start.plusHours(2), clientRequestId)))
+                        .content(body(401, start, start.plusHours(2), clientRequestId)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("IDEMPOTENCY_CONFLICT"));
     }
@@ -166,18 +166,18 @@ class ReservationCreateIntegrationTest extends BookingClockTestBase {
         LocalDateTime start = tomorrowAt(23, 0);
         mockMvc.perform(post("/api/v1/reservations").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(101, start, start.plusHours(1), "outside-opening-001")))
+                        .content(body(401, start, start.plusHours(1), "outside-opening-001")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("RESOURCE_UNAVAILABLE"));
     }
 
     @Test
     void rejectsDisabledResource() throws Exception {
-        jdbcTemplate.update("UPDATE resource SET enabled = FALSE WHERE id = 101");
+        jdbcTemplate.update("UPDATE resource SET enabled = FALSE WHERE id = 401");
         LocalDateTime start = tomorrowAt(9, 0);
         mockMvc.perform(post("/api/v1/reservations").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(101, start, start.plusHours(1), "disabled-001")))
+                        .content(body(401, start, start.plusHours(1), "disabled-001")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("RESOURCE_UNAVAILABLE"));
     }
@@ -187,7 +187,7 @@ class ReservationCreateIntegrationTest extends BookingClockTestBase {
         LocalDateTime start = tomorrowAt(9, 0);
         mockMvc.perform(post("/api/v1/reservations").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(101, start, start.minusMinutes(1), "invalid-time-001")))
+                        .content(body(401, start, start.minusMinutes(1), "invalid-time-001")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_ARGUMENT"));
     }
@@ -197,7 +197,7 @@ class ReservationCreateIntegrationTest extends BookingClockTestBase {
         LocalDateTime start = tomorrowAt(9, 0);
         mockMvc.perform(post("/api/v1/reservations").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(101, start, start, "equal-time-001")))
+                        .content(body(401, start, start, "equal-time-001")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_ARGUMENT"));
     }
@@ -206,7 +206,7 @@ class ReservationCreateIntegrationTest extends BookingClockTestBase {
     void rejectsMissingClientRequestId() throws Exception {
         LocalDateTime start = tomorrowAt(9, 0);
         String request = objectMapper.writeValueAsString(Map.of(
-                "resourceId", "101",
+                "resourceId", "401",
                 "startTime", iso(start),
                 "endTime", iso(start.plusHours(1))));
         mockMvc.perform(post("/api/v1/reservations").with(csrf())
@@ -225,7 +225,7 @@ class ReservationCreateIntegrationTest extends BookingClockTestBase {
         String endUtc = end.atZone(ZONE).withZoneSameInstant(java.time.ZoneOffset.UTC)
                 .toOffsetDateTime().toString();
         String request = objectMapper.writeValueAsString(Map.of(
-                "resourceId", "101",
+                "resourceId", "401",
                 "startTime", startUtc,
                 "endTime", endUtc,
                 "clientRequestId", "utc-offset-001"));
@@ -245,7 +245,7 @@ class ReservationCreateIntegrationTest extends BookingClockTestBase {
         mockMvc.perform(post("/api/v1/reservations")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(101, start, start.plusHours(1), "anonymous-001")))
+                        .content(body(401, start, start.plusHours(1), "anonymous-001")))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("AUTH_REQUIRED"));
     }
@@ -260,9 +260,9 @@ class ReservationCreateIntegrationTest extends BookingClockTestBase {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             Future<String> first = pool.submit(() -> attempt(
-                    "student01", 101, start, end, "concurrent-001", ready, go));
+                    "student01", 401, start, end, "concurrent-001", ready, go));
             Future<String> second = pool.submit(() -> attempt(
-                    "student02", 101, start, end, "concurrent-002", ready, go));
+                    "student02", 401, start, end, "concurrent-002", ready, go));
             assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
             go.countDown();
             List<String> results = List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS));
@@ -272,7 +272,7 @@ class ReservationCreateIntegrationTest extends BookingClockTestBase {
         }
         assertThat(count("""
                 SELECT COUNT(*) FROM reservation
-                WHERE resource_id = 101 AND status IN ('RESERVED', 'CHECKED_IN')
+                WHERE resource_id = 401 AND status IN ('RESERVED', 'CHECKED_IN')
                 """)).isEqualTo(1);
     }
 
@@ -286,9 +286,9 @@ class ReservationCreateIntegrationTest extends BookingClockTestBase {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             Future<String> first = pool.submit(() -> attemptSameId(
-                    "student01", 101, start, end, "concurrent-idem-001", ready, go));
+                    "student01", 401, start, end, "concurrent-idem-001", ready, go));
             Future<String> second = pool.submit(() -> attemptSameId(
-                    "student01", 101, start, end, "concurrent-idem-001", ready, go));
+                    "student01", 401, start, end, "concurrent-idem-001", ready, go));
             assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
             go.countDown();
             List<String> results = List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS));
@@ -311,7 +311,7 @@ class ReservationCreateIntegrationTest extends BookingClockTestBase {
         LocalDateTime start = tomorrowAt(9, 0);
         mockMvc.perform(post("/api/v1/reservations").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(101, start, start.plusHours(1), "admin-create-001")))
+                        .content(body(401, start, start.plusHours(1), "admin-create-001")))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
         assertThat(count("SELECT COUNT(*) FROM reservation")).isZero();
@@ -323,7 +323,7 @@ class ReservationCreateIntegrationTest extends BookingClockTestBase {
         LocalDateTime start = tomorrowAt(11, 0);
         mockMvc.perform(post("/api/v1/reservations").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(102, start, start.plusHours(1), "teacher-create-001")))
+                        .content(body(102, tomorrowAt(0,0), tomorrowAt(0,0).plusDays(1), "teacher-create-001")))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.status").value("RESERVED"));
         assertThat(count("SELECT COUNT(*) FROM reservation")).isEqualTo(1);

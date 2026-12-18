@@ -91,6 +91,7 @@ export interface CampusService {
   load(): Promise<void>;
   reset(): void;
   loadBookings(status?: string, page?: number, size?: number): Promise<void>;
+  recentSeatIds(): Promise<string[]>;
   loadAvailability(resourceId: string, date: string): Promise<void>;
   // API模式须读取服务端返回的可用性缓存；不能在浏览器代替服务端裁定冲突。
   slots(resourceId: string, date: string): TimeSlot[];
@@ -112,6 +113,7 @@ export interface CampusService {
     reservationId: string,
     scan: PlaceScanPayload,
   ): Promise<Reservation>;
+  freeMinutes?(id:string,date:string): {from:number;to:number}[];
   isPeriodAvailable(resourceId: string, date: string, start: number, end: number): boolean;
   reserve(resourceId: string, date: string, start: number, end?: number): Promise<boolean>;
   disableResource(

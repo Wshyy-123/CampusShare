@@ -398,7 +398,11 @@ try {
       { path: "/bookings/:id", component: { render: () => null } },
     ],
   });
-  await router.push("/resources");
+  await router.push("/resources?kind=DISCUSSION_ROOM");
+  await router.isReady();
+  const library = await renderToString(createSSRApp({render:()=>h(App)}).use(router));
+  assert.ok(library.includes("多元空间预约") && library.includes("职达空间") && library.includes("静音舱"));
+  await router.push("/resources?kind=SPORTS");
   await router.isReady();
   const html = await renderToString(
     createSSRApp({ render: () => h(App) }).use(router),

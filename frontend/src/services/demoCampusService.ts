@@ -1,6 +1,6 @@
 import { reactive } from "vue";
 import { spaces } from "../data/preview";
-import { localDate } from "../utils/presentation";
+import { localDate, dateAfter } from "../utils/presentation";
 import { hasStarted, isBookingDay } from "../utils/bookingTime";
 import { validBookingRange } from "../utils/bookingRange";
 import { resourceIdentity } from "../utils/resourceIdentity";
@@ -284,6 +284,13 @@ export function createDemoCampusService(
 
   function isPeriodAvailable(resourceId: string, date: string, start: number, end: number): boolean {
     const space = state.resources.find(s => s.id === resourceId);
+    if(space?.kind==="LIBRARY_SEAT" && start===0 && end===24) {
+      const current=Date.now();
+      const midnight=Date.parse(date+"T00:00:00+08:00");
+      return !space.disabled && [localDate(),dateAfter(1)].includes(date) &&
+        current>=Date.parse(localDate()+"T07:00:00+08:00") && current<midnight+space.close*3600000 &&
+        !blocks(resourceId,date).some(b=>b.end*3600000+midnight>current);
+    }
     return validBookingRange(date, start, end) && !!space && !space.disabled
       && start >= space.open && end <= space.close
       && !blocks(resourceId, date).some(block => start < block.end && end > block.start);
@@ -294,13 +301,25 @@ export function createDemoCampusService(
     start: number,
     end = start + 1,
   ): Promise<boolean> {
-    if (!isBookingDay(date)) {
+    const seat = state.resources.find(s=>s.id===resourceId && s.kind==="LIBRARY_SEAT" && start===0 && end===24);
+    if (!seat && !isBookingDay(date)) {
       notify("当前仅支持当天预约，请选择今天。");
       return false;
     }
     if (!isPeriodAvailable(resourceId, date, start, end)) {
       notify("该演示时段已被占用，请重新选择。");
       return false;
+    }
+    if (seat) {
+      start=Math.max(seat.open,(Date.now()-Date.parse(date+"T00:00:00+08:00"))/3600000);
+      end=seat.close;
+    }
+    const conflicts = state.bookings.filter(b => b.resourceId !== resourceId && b.date === date &&
+      ["RESERVED","CHECKED_IN"].includes(b.state) && b.start < end && b.end > start);
+    if (conflicts.length) {
+      const { confirmOverlap } = await import("../utils/confirmOverlap");
+      if (!await confirmOverlap(conflicts.map(b => state.resources.find(s => s.id === b.resourceId)?.name +
+          " " + b.start + "–" + b.end).join("\n"))) return false;
     }
     state.bookings.unshift({
       id: String(++nextDemoId),
@@ -451,6 +470,9 @@ export function createDemoCampusService(
     mode: "demo",
     state,
     load: async () => {},
+    recentSeatIds: async () => state.bookings.filter(b => b.state !== "CANCELLED" &&
+      state.resources.some(s => s.id === b.resourceId && s.kind === "LIBRARY_SEAT")
+    ).map(b => b.resourceId),
     reset: () => {},
     loadBookings: async () => {
       state.bookingTotal = state.bookings.length;

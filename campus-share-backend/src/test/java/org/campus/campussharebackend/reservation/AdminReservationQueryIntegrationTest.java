@@ -24,7 +24,7 @@ class AdminReservationQueryIntegrationTest extends BookingClockTestBase {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"resourceId":"101","startTime":"%s","endTime":"%s","clientRequestId":"admin-query-001"}
-                                """.formatted(iso(start), iso(start.plusHours(1)))))
+                                """.formatted(iso(tomorrowAt(0,0)), iso(tomorrowAt(0,0).plusDays(1)))))
                 .andExpect(status().isCreated());
 
         mockMvc.perform(get("/api/v1/admin/reservations").param("location", "图书馆"))

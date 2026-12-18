@@ -123,9 +123,9 @@ class SportsReservationServiceTest {
     }
 
     @Test
-    void nonSportsReservationCannotBeCancelled() {
+    void unknownResourceCannotBeCancelled() {
         Reservation reservation = reservation(USER_ID, SportsBookingRules.STATUS_RESERVED, NOW.plusHours(2));
-        stubLock(reservation, "LIBRARY_SEAT");
+        stubLock(reservation, "UNKNOWN");
 
         assertBusinessError(409, "INVALID_STATE", () -> service.cancel(USER_ID, RESERVATION_ID));
         verify(reservationMapper, never()).cancelIfReserved(any(), any(), any());

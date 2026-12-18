@@ -120,6 +120,14 @@ async function loadAvailability() {
   }
   try {
     const value = await resourcesApi.availability(resourceId, date.value);
+    if(sequence===loadSequence && campus.state.resources.find(s=>s.id===resourceId)?.kind==="DISCUSSION_ROOM"){
+      await router.replace({path:"/resources",query:{kind:"DISCUSSION_ROOM",room:resourceId}});
+      return;
+    }
+    if (sequence === loadSequence && value.resource.resourceType === "LIBRARY_SEAT") {
+      await router.replace({path:"/resources",query:{seat:resourceId}});
+      return;
+    }
     if (sequence === loadSequence) availability.value = value;
   } catch (exception) {
     if (sequence === loadSequence) loadError.value = errorMessage(exception);
@@ -437,10 +445,10 @@ onMounted(() => {
             <li>同一资源的重叠时段只能存在一个有效预约。</li>
             <li>教学占用、停用安排和开放时段外均不可预约。</li>
             <li>
-              所有场地仅支持当天预约。讨论室开始前可取消，不套用15分钟签到期限。
+              教室和体育场地仅限当天预约，开始前可取消。
             </li>
             <li>
-              座位预约成功后 30 分钟内确认到馆；教室和体育场地开始后 15
+              教室和体育场地开始后 15
               分钟内签到。
             </li>
             <li>
