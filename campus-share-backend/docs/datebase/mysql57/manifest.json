@@ -34,9 +34,24 @@
     ],
     "datePolicy": "relative to import day; 7 days of administrative schedules; booking today only"
   },
+  "manualClassroomApprovalTestData": {
+    "file": "demo_classroom_approval_test_data.sql",
+    "databaseMustBeNew": true,
+    "accounts": ["student01", "student02", "teacher01", "admin01"],
+    "reservations": 3,
+    "reservationStatuses": {
+      "PENDING_APPROVAL": 1,
+      "CANCELLED_APPROVAL_REJECTED": 1,
+      "RESERVED_APPROVED": 1
+    },
+    "events": 5,
+    "datePolicy": "tomorrow relative to import day; existing seed rows for admin review testing",
+    "containsOnlyDemoAccounts": true
+  },
   "sha256Lf": {
     "001_schema.sql": "b762e42b941426b6a6173f0c6712e630707dd9194431c24a6fc4094aae3eb55b",
     "002_demo_data.sql": "5981638265a0906b328625b5c1ec7556ce53dd99225f737f2b66def859100502",
-    "snapshot_2026-11-17.sql": "c74bc8fdde8874f0b0782362b7affe8b2f6438e99b4afa43b90ca87144df3290"
+    "snapshot_2026-11-17.sql": "c74bc8fdde8874f0b0782362b7affe8b2f6438e99b4afa43b90ca87144df3290",
+    "demo_classroom_approval_test_data.sql": "54c5867f55419ea3acbb8040737decf205afcf6818ff4a7cca4a27452ebcff70"
   }
 }

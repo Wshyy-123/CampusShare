@@ -22,6 +22,7 @@
 |---|---|---|
 | 日常开发、老师现场演示（默认） | `001_schema.sql` → `002_demo_data.sql` → `010_schedule_import_conflicts.sql` → `015_favorites_credit.sql` → `016_library_spaces.sql` → `017_classroom_approval.sql` → `018_classroom_application_reason.sql` | 4个虚构账号、14个基础资源（含7间教室）、一周基础开放及101段占用，预约从空开始 |
 | 完整复现2026-11-17本机数据 | `001_schema.sql` → `snapshot_2026-11-17.sql` → `010_schedule_import_conflicts.sql` → `015_favorites_credit.sql` → `016_library_spaces.sql` → `017_classroom_approval.sql` → `018_classroom_application_reason.sql` | 15个基础资源、19条基础预约及审计/违规历史，原日期、旧重复记录均原样保留 |
+| 手工测试教室审批 | 先导入日常开发数据，再导入 `demo_classroom_approval_test_data.sql` | 增加3条虚构教室预约，分别为待审批、已驳回和已通过，可核对申请理由及驳回理由 |
 
 两种模式分别导入**新建空库**，不能把两份数据文件叠加。脚本没有DROP/TRUNCATE/DELETE，不负责覆盖旧库。已有数据的开发库只追加缺少的迁移。已应用001—008的库补009课表导入、010课表冲突、011资源元数据和012交换批次。已应用009、011、012的库只补`010_schedule_import_conflicts.sql`。
 
@@ -53,6 +54,14 @@ SOURCE campus-share-backend/docs/datebase/mysql57/016_library_spaces.sql;
 SOURCE campus-share-backend/docs/datebase/mysql57/017_classroom_approval.sql;
 SOURCE campus-share-backend/docs/datebase/mysql57/018_classroom_application_reason.sql;
 ```
+
+完成日常开发数据导入后，可选导入教室审批手工测试数据：
+
+```sql
+SOURCE campus-share-backend/docs/datebase/mysql57/demo_classroom_approval_test_data.sql;
+```
+
+该文件仅用于刚按日常开发流程初始化的新测试库。它为 student01、student02 和 teacher01 创建次日 A101、A102、A201 的示例预约，分别处于待审批、已驳回和已通过状态。记录中的申请理由与管理员驳回理由为虚构测试文本。已有或正在使用的数据库不要导入此文件。
 
 导入后核对：
 
