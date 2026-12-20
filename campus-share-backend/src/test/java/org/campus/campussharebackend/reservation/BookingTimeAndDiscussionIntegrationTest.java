@@ -101,6 +101,9 @@ class BookingTimeAndDiscussionIntegrationTest extends IntegrationTestBase {
             mockMvc.perform(post("/api/v1/library/reservations/gate/enter").with(csrf())).andExpect(status().isOk());
             create(day,day.plusDays(1),"seat-inside").andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.status").value("CHECKED_IN"));
+            create(day.plusDays(1),day.plusDays(2),"seat-next-while-active")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SEAT_ALREADY_BOOKED"));
+            jdbcTemplate.update("UPDATE reservation SET status='COMPLETED' WHERE resource_id=401 AND client_request_id='seat-inside'");
             create(day.plusDays(1),day.plusDays(2),"seat-next").andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.status").value("RESERVED"));
         } finally {
@@ -202,7 +205,11 @@ class BookingTimeAndDiscussionIntegrationTest extends IntegrationTestBase {
         return mockMvc.perform(post("/api/v1/reservations").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body(start,end,key)));
     }
     private String body(LocalDateTime start,LocalDateTime end,String key) throws Exception {
-        return objectMapper.writeValueAsString(Map.of("resourceId","401","startTime",iso(start),"endTime",iso(end),"clientRequestId",key));
+        var payload = objectMapper.createObjectNode().put("resourceId", "401")
+                .put("startTime", iso(start)).put("endTime", iso(end)).put("clientRequestId", key);
+        String type = jdbcTemplate.queryForObject("SELECT resource_type FROM resource WHERE id=401", String.class);
+        if ("CLASSROOM".equals(type)) payload.put("applicationReason", "课程活动安排");
+        return objectMapper.writeValueAsString(payload);
     }
     private long count(String sql) { return jdbcTemplate.queryForObject(sql, Long.class); }
 }

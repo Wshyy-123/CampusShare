@@ -80,6 +80,9 @@ CREATE TABLE reservation (
     arrival_deadline DATETIME(3) NULL,
     status VARCHAR(32) NOT NULL,
     cancel_reason VARCHAR(32),
+    review_reason VARCHAR(500),
+    -- H2 counts supplementary Unicode characters as two units. The service enforces 100 code points.
+    application_reason VARCHAR(200),
     check_in_at DATETIME(3),
     check_out_at DATETIME(3),
     created_at DATETIME(3) NOT NULL,

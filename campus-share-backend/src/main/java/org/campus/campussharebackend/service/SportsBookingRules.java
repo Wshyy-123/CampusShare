@@ -12,6 +12,9 @@ import java.util.Set;
  */
 public final class SportsBookingRules {
 
+    public static final int BUFFER_MINUTES = 10;
+    public static final int MAX_BOOKING_MINUTES = 90;
+
     public static final String STATUS_RESERVED = "RESERVED";
     public static final String STATUS_CHECKED_IN = "CHECKED_IN";
     public static final String STATUS_COMPLETED = "COMPLETED";
@@ -20,7 +23,7 @@ public final class SportsBookingRules {
     public static final String REASON_USER_CANCEL = "USER_CANCEL";
     public static final String REASON_NO_SHOW = "NO_SHOW";
 
-    private static final Set<String> SPORTS_RESOURCE_TYPES = Set.of("BADMINTON", "TABLE_TENNIS", "TENNIS");
+    public static final Set<String> SPORTS_RESOURCE_TYPES = Set.of("BADMINTON", "TABLE_TENNIS", "TENNIS");
 
     private SportsBookingRules() {
     }
@@ -39,7 +42,7 @@ public final class SportsBookingRules {
     }
 
     /**
-     * 可签到窗口：{@code [start - earlyMinutes, start + graceMinutes)}。
+     * 可签到窗口：{@code [start - earlyMinutes, start + graceMinutes]}。
      */
     public static boolean inCheckInWindow(Reservation reservation, LocalDateTime now,
                                           int earlyMinutes, int graceMinutes) {
@@ -48,14 +51,14 @@ public final class SportsBookingRules {
             return false;
         }
         return !now.isBefore(start.minusMinutes(earlyMinutes))
-                && now.isBefore(start.plusMinutes(graceMinutes));
+                && !now.isAfter(start.plusMinutes(graceMinutes));
     }
 
     /**
-     * 已过签到宽限：{@code now >= start + graceMinutes}。
+     * 已过签到宽限：{@code now > start + graceMinutes}。
      */
     public static boolean isNoShow(Reservation reservation, LocalDateTime now, int graceMinutes) {
         return reservation.getStartAt() != null
-                && !now.isBefore(reservation.getStartAt().plusMinutes(graceMinutes));
+                && now.isAfter(reservation.getStartAt().plusMinutes(graceMinutes));
     }
 }

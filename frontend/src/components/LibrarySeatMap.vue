@@ -261,7 +261,7 @@ function floorLabel(value?: number) {
           <div v-if="starred.length" class="shortcuts-list">
             <button v-for="s in starred" :key="s.id" :title="s.location" @click="locate(s)">{{ seatLabel(s) }}</button>
           </div>
-          <p v-else>选中座位后，可点星标收藏。</p>
+          <p v-else>选中座位后，点击「收藏座位」。</p>
           <div class="shortcut-title" title="按最近 100 条预约中未取消的选座次数排序"><AppIcon name="clock" :size="15" />常用座位</div>
           <div v-if="frequent.length" class="shortcuts-list">
             <button v-for="s in frequent" :key="s.id" :title="s.location" @click="locate(s)">{{ seatLabel(s) }}</button>
@@ -331,9 +331,11 @@ function floorLabel(value?: number) {
             <p v-if="selected">{{ date }} · 开放至 {{ formatHour(selected.close) }} · {{ statuses.get(selected.id) }}</p>
             <p v-else>{{ admin ? '管理员可查看座位状态' : '请选择预约日期和座位' }}</p>
           </div>
-          <button v-if="selected && !admin" class="save-seat" :aria-pressed="favorites.includes(selected.id)"
-            :aria-label="favorites.includes(selected.id) ? '取消收藏' : '收藏座位'" @click="toggleFavorite(selected)">
-            <AppIcon name="star" />
+          <button v-if="selected && !admin" type="button" class="button secondary save-seat"
+            :aria-pressed="favorites.includes(selected.id)" aria-label="收藏座位"
+            :disabled="!isDemo && saved.pending.value" @click="toggleFavorite(selected)">
+            <AppIcon name="star" :size="16" />
+            {{ favorites.includes(selected.id) ? "已收藏" : "收藏座位" }}
           </button>
           <RouterLink v-if="admin" class="button secondary" to="/admin/schedules">时段管理</RouterLink>
           <button v-else class="button primary" :disabled="!canBook" @click="review">立即预约</button>

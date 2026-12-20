@@ -32,7 +32,7 @@ info:
     课表日期列为开始日期，同日且无秒/毫秒的时刻使用HH:mm；跨日结束或有秒/毫秒时使用带+08:00的完整ISO日期时间，保证回导不丢结束日期和精度。
 
     ## 与页面的一致性
-    导出使用与页面相同的筛选条件：预约记录按地点、日期、状态；课表按资源、日期。
+    预约记录按场地分类、地点、日期和状态筛选。课表按资源和日期筛选。
     相同筛选下，导出行数应与页面总数一致，且不受分页影响。
 servers:
   - url: /
@@ -44,6 +44,10 @@ paths:
       operationId: exportReservations
       summary: 导出预约记录（Excel / CSV）
       parameters:
+        - name: category
+          in: query
+          schema: {type: string, enum: [LIBRARY, CLASSROOM, SPORTS]}
+          description: 图书馆（含座位和多元空间）、教室或体育场所。省略时导出所有类别。
         - name: format
           in: query
           schema: {type: string, enum: [xlsx, csv], default: xlsx}
@@ -57,7 +61,7 @@ paths:
           description: 按预约开始日期过滤（Asia/Shanghai）
         - name: status
           in: query
-          schema: {type: string, enum: [RESERVED, CHECKED_IN, COMPLETED, CANCELLED]}
+          schema: {type: string, enum: [PENDING_APPROVAL, RESERVED, CHECKED_IN, COMPLETED, CANCELLED]}
       responses:
         '200':
           description: 文件流

@@ -55,9 +55,10 @@ public class ExportService {
     }
 
     @Transactional(readOnly = true)
-    public ExportFile exportReservations(ExportFormat format, String location, LocalDate date, String status) {
+    public ExportFile exportReservations(ExportFormat format, String location, LocalDate date, String status,
+                                         String category) {
         requireAdmin();
-        List<AdminReservationVO> rows = reservationService.adminExport(location, date, status);
+        List<AdminReservationVO> rows = reservationService.adminExport(location, date, status, category);
         List<List<String>> data = new ArrayList<>(rows.size());
         for (AdminReservationVO row : rows) {
             data.add(List.of(

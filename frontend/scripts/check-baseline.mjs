@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
@@ -91,8 +92,27 @@ try {
     false,
     "existing reservation",
   );
-  assert.equal(await demo.reserve("2", date, 12), true);
-  assert.equal(await demo.reserve("2", date, 12), false, "duplicate");
+  assert.equal(
+    await demo.reserve("2", date, 12),
+    false,
+    "classroom reason required",
+  );
+  assert.equal(await demo.reserve("2", date, 12, 13, "课程研讨"), true);
+  assert.equal(demo.state.bookings[0].applicationReason, "课程研讨");
+  const adminViewSource = await readFile(
+    resolve(root, "src/views/ReservationAdminView.vue"),
+    "utf8",
+  );
+  assert.match(
+    adminViewSource,
+    /applicationReason:\s*booking\.applicationReason\s*\?\?\s*null/,
+    "admin demo rows keep the classroom application reason",
+  );
+  assert.equal(
+    await demo.reserve("2", date, 12, 13, "课程研讨"),
+    false,
+    "duplicate",
+  );
   assert.equal(
     demo.slots("2", date).find((s) => s.start === 13).available,
     true,
@@ -210,7 +230,10 @@ try {
   );
   const campus = useCampus();
   await campus.initialize();
-  assert.equal(await campus.reserve("2", date, 12), true);
+  assert.equal(
+    await campus.reserve("2", date, 12, 13, undefined, "课程研讨"),
+    true,
+  );
   const App = (await server.ssrLoadModule("/src/App.vue")).default;
   const { navigationPages } = await server.ssrLoadModule(
     "/src/config/pages.ts",
@@ -234,8 +257,8 @@ try {
     "/bookings": ["本地演示预约", "12:00"],
     "/admin/schedules": ["占用时段管理", "模拟教务课表"],
     "/admin/resources": ["资源管理", "新增资源"],
-    "/admin/reservations": ["预约总览", "按地点、日期与状态筛选"],
-    "/admin/place-codes": ["批量打印地点码", "教室与体育场地"],
+    "/admin/reservations": ["预约总览", "场地分类", "图书馆", "教室", "体育场所"],
+    "/admin/place-codes": ["地点码打印", "选择资源"],
   };
   for (const page of navigationPages) {
     const router = createRouter({

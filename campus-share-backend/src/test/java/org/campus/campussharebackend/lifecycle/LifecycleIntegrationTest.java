@@ -72,8 +72,7 @@ class LifecycleIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.cancelReason").value("RESOURCE_DISABLED"));
         create(401, 12, 13, "after-disable").andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("RESOURCE_UNAVAILABLE"));
-        // Touching the right endpoint is allowed; choose a free slot beyond the existing booking.
-        create(401, 15, 16, "outside-disable").andExpect(status().isCreated());
+        create(401, tomorrowAt(15, 10), tomorrowAt(16, 0), "outside-disable").andExpect(status().isCreated());
     }
 
     @Test
@@ -100,12 +99,14 @@ class LifecycleIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
-    void emptyDisableStillBlocksAndHalfOpenEndpointsRemainBookable() throws Exception {
+    void emptyDisableStillBlocksAndSportsSlotsRequireTenMinutesOfClearance() throws Exception {
         disable(401, tomorrowAt(12, 0), tomorrowAt(13, 0)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.cancelledReservationIds").isEmpty());
         create(401, 12, 13, "blocked").andExpect(status().isConflict());
-        create(401, 11, 12, "left-boundary").andExpect(status().isCreated());
-        create(401, 13, 14, "right-boundary").andExpect(status().isCreated());
+        create(401, 11, 12, "left-boundary").andExpect(status().isConflict());
+        create(401, 13, 14, "right-boundary").andExpect(status().isConflict());
+        create(401, tomorrowAt(11, 0), tomorrowAt(11, 50), "before-buffer").andExpect(status().isCreated());
+        create(401, tomorrowAt(13, 10), tomorrowAt(14, 0), "after-buffer").andExpect(status().isCreated());
     }
 
     @Test
@@ -310,9 +311,12 @@ class LifecycleIntegrationTest extends IntegrationTestBase {
                 .contentType(MediaType.APPLICATION_JSON).content(disableBody(start, end)));
     }
     private ResultActions create(long id, int from, int to, String key) throws Exception {
+        return create(id, tomorrowAt(id == 101 ? 0 : from, 0),
+                id == 101 ? tomorrowAt(0, 0).plusDays(1) : tomorrowAt(to, 0), key);
+    }
+    private ResultActions create(long id, LocalDateTime from, LocalDateTime to, String key) throws Exception {
         return mockMvc.perform(post("/api/v1/reservations").with(csrf()).with(user("student02"))
                 .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(Map.of(
-                        "resourceId", Long.toString(id), "startTime", iso(tomorrowAt(id==101 ? 0 : from, 0)),
-                        "endTime", iso(id==101 ? tomorrowAt(0,0).plusDays(1) : tomorrowAt(to, 0)), "clientRequestId", key))));
+                        "resourceId", Long.toString(id), "startTime", iso(from), "endTime", iso(to), "clientRequestId", key))));
     }
 }

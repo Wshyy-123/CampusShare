@@ -214,20 +214,12 @@ const importDialog = ref<InstanceType<typeof ScheduleImportDialog> | null>(null)
 
 <template>
   <section class="page-intro">
-    <span class="eyebrow">MAKE ROOM FOR EVERYONE</span>
     <h1>有序安排，<span class="gradient-text">共享空间。</span></h1>
-    <p>集中维护开放时间与教学占用，让空闲时间一目了然。</p>
   </section>
   <div class="section-heading">
     <div>
       <h2>占用时段管理</h2>
-      <p class="muted">
-        {{
-          isDemo
-            ? "管理员界面预览 · 无真实权限和数据库操作"
-            : "维护开放时间与教学占用，已有预约的时段会受到保护"
-        }}
-      </p>
+      <p v-if="isDemo" class="muted">管理员界面预览 · 无真实权限和数据库操作</p>
     </div>
     <div class="inline-actions">
       <button

@@ -99,35 +99,32 @@ class ScheduleImportConflictIntegrationTest extends BookingClockTestBase {
     }
 
     @Test
-    void preservesStartedOrCheckedInBookingsAndReturnsOtherRowsSeparately() throws Exception {
+    void importsCoursesAndPreservesStartedOrCheckedInBookingsForManualCoordination() throws Exception {
         long started = insert(1, 201, "at-start", at(8, 0), at(9, 0), "RESERVED", null);
         long later = insert(2, 201, "later-in-same-course", at(9, 0), at(10, 0), "RESERVED", null);
         long arrived = insert(1, 401, "arrived-early", at(9, 0), at(10, 0), "CHECKED_IN", at(7, 55));
         var body = payload("mixed-import", List.of(
                 row(2, "201", "08:00", "10:00", COURSE),
                 row(4, "401", "09:00", "10:00", COURSE),
-                row(5, "999999", "10:00", "11:00", COURSE),
                 row(7, "201", "11:00", "12:00", COURSE)));
         request("confirm", body).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.successCount").value(1))
-                .andExpect(jsonPath("$.data.pendingCount").value(2))
-                .andExpect(jsonPath("$.data.errorCount").value(1))
-                .andExpect(jsonPath("$.data.items[0].code").value("RESERVATION_PROTECTED"))
+                .andExpect(jsonPath("$.data.successCount").value(3))
+                .andExpect(jsonPath("$.data.pendingCount").value(0))
+                .andExpect(jsonPath("$.data.errorCount").value(0))
+                .andExpect(jsonPath("$.data.items[0].reason").value(org.hamcrest.Matchers.containsString("需要人工协调")))
                 .andExpect(jsonPath("$.data.items[0].affectedReservations.length()").value(2))
                 .andExpect(jsonPath("$.data.items[1].affectedReservations[0].status").value("CHECKED_IN"))
-                .andExpect(jsonPath("$.data.items[2].rowNumber").value(5))
-                .andExpect(jsonPath("$.data.items[2].status").value("ERROR"))
-                .andExpect(jsonPath("$.data.items[3].status").value("SUCCESS"));
+                .andExpect(jsonPath("$.data.items[2].status").value("SUCCESS"));
         assertThat(statusOf(started)).isEqualTo("RESERVED");
-        assertThat(statusOf(later)).isEqualTo("RESERVED");
+        assertThat(statusOf(later)).isEqualTo("CANCELLED");
         assertThat(statusOf(arrived)).isEqualTo("CHECKED_IN");
-        assertThat(count("SELECT COUNT(*) FROM resource_block")).isEqualTo(1);
-        assertThat(count("SELECT COUNT(*) FROM reservation_event")).isZero();
+        assertThat(count("SELECT COUNT(*) FROM resource_block")).isEqualTo(3);
+        assertThat(count("SELECT COUNT(*) FROM reservation_event")).isEqualTo(1);
         assertThat(count("SELECT COUNT(*) FROM violation_record")).isZero();
     }
 
     @Test
-    void rechecksTimeAndNewBlocksAfterPreview() throws Exception {
+    void rechecksTimeAndSupersedesTeachingBlocksAddedAfterPreview() throws Exception {
         long due = insert(1, 201, "preview-time", at(9, 0), at(10, 0), "RESERVED", null);
         long blocked = insert(2, 401, "new-block", at(10, 0), at(11, 0), "RESERVED", null);
         var body = payload("stale-preview", List.of(row(2, "201", "09:00", "10:00", COURSE),
@@ -136,12 +133,13 @@ class ScheduleImportConflictIntegrationTest extends BookingClockTestBase {
         when(bookingClock.instant()).thenReturn(at(9, 0).atZone(ZONE).toInstant());
         seedTeachingBlock(401, at(10, 30), at(11, 30));
         request("confirm", body).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.successCount").value(0))
-                .andExpect(jsonPath("$.data.items[0].code").value("RESERVATION_PROTECTED"))
-                .andExpect(jsonPath("$.data.items[1].code").value("BLOCK_OVERLAP"));
+                .andExpect(jsonPath("$.data.successCount").value(2))
+                .andExpect(jsonPath("$.data.replacedCount").value(1))
+                .andExpect(jsonPath("$.data.items[0].affectedReservations[0].status").value("RESERVED"))
+                .andExpect(jsonPath("$.data.items[1].affectedReservations[0].status").value("CANCELLED"));
         assertThat(statusOf(due)).isEqualTo("RESERVED");
-        assertThat(statusOf(blocked)).isEqualTo("RESERVED");
-        assertThat(count("SELECT COUNT(*) FROM resource_block")).isEqualTo(1);
+        assertThat(statusOf(blocked)).isEqualTo("CANCELLED");
+        assertThat(count("SELECT COUNT(*) FROM resource_block")).isEqualTo(2);
     }
 
     @Test
@@ -178,7 +176,7 @@ class ScheduleImportConflictIntegrationTest extends BookingClockTestBase {
     }
 
     @Test
-    void weeklyOccurrencesKeepTheirSourceAndInvalidRowsDoNotBreakValidRows() throws Exception {
+    void invalidReplacementPreservesExistingWeeklyOccurrences() throws Exception {
         var day = at(0, 0).toLocalDate();
         var monday = day.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
         var config = Map.of("firstWeekStartDate", monday.toString(), "periods",
@@ -197,11 +195,57 @@ class ScheduleImportConflictIntegrationTest extends BookingClockTestBase {
         request("confirm", payload("malformed-then-valid", List.of(
                 row(2, "201", "24:15", "12:00", "异常时间"), row(7, "201", "13:00", "14:00", "正常课程"))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].status").value("ERROR"))
-                .andExpect(jsonPath("$.data.items[1].status").value("SUCCESS"));
+                .andExpect(jsonPath("$.data.items[1].code").value("BATCH_INVALID"))
+                .andExpect(jsonPath("$.data.replacedCount").value(0));
+        assertThat(count("SELECT COUNT(*) FROM resource_block WHERE source_batch_id = ?",
+                result.path("batchId").asLong())).isEqualTo(2);
+    }
+
+    @Test
+    void latestFileReplacesChangedAndOmittedCoursesAndKeepsNonTeachingBlocks() throws Exception {
+        var previous = payload("previous-timetable", List.of(
+                row(2, "201", "09:00", "10:00", "调时间的课程"),
+                row(3, "401", "10:00", "11:00", "已取消的课程"),
+                row(4, "201", "12:00", "13:00", "保留的课程")));
+        var old = data(request("confirm", previous).andExpect(status().isOk()));
+        jdbcTemplate.update("""
+                INSERT INTO resource_block(resource_id,block_type,start_at,end_at,reason)
+                VALUES(201,'DISABLED',?,?,'检修'),(401,'TEACHING',?,?,'手工安排')
+                """, at(11, 0), at(11, 15), at(14, 0), at(15, 0));
+        var latest = payload("latest-timetable", List.of(
+                row(2, "201", "11:00", "12:00", "调时间的课程"),
+                row(3, "201", "12:00", "13:00", "保留的课程")));
+        request("preview", latest).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.replacedCount").value(2));
+        assertThat(count("SELECT COUNT(*) FROM resource_block WHERE source_batch_id IS NOT NULL")).isEqualTo(3);
+        request("confirm", latest).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.replacedCount").value(2))
+                .andExpect(jsonPath("$.data.successCount").value(1))
+                .andExpect(jsonPath("$.data.duplicateCount").value(1));
+        assertThat(count("SELECT COUNT(*) FROM resource_block WHERE source_batch_id IS NOT NULL")).isEqualTo(2);
+        assertThat(count("SELECT COUNT(*) FROM resource_block WHERE source_batch_id IS NULL")).isEqualTo(2);
+        assertThat(count("SELECT COUNT(*) FROM resource_schedule_event WHERE operation = 'DELETE'")).isEqualTo(2);
+        assertThat(data(request("confirm", previous).andExpect(status().isOk()))).isEqualTo(old);
+        assertThat(count("SELECT COUNT(*) FROM resource_block WHERE source_batch_id IS NOT NULL")).isEqualTo(2);
+    }
+
+    @Test
+    void overlapInsideLatestFileDoesNotReplaceEarlierValidTimetable() throws Exception {
+        request("confirm", payload("previous", List.of(row(2, "401", "14:00", "15:00", COURSE))))
+                .andExpect(status().isOk());
+        request("confirm", payload("bad-latest", List.of(row(2, "201", "09:00", "11:00", "甲课"),
+                row(3, "201", "10:00", "12:00", "乙课"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[1].code").value("FILE_OVERLAP"))
+                .andExpect(jsonPath("$.data.successCount").value(0));
+        assertThat(count("SELECT COUNT(*) FROM resource_block WHERE resource_id = 401")).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM resource_block WHERE resource_id = 201")).isZero();
     }
 
     @Test
     void rollsBackEarlierRowsAndFailedCancellationWhenHistoryWriteFails() throws Exception {
+        request("confirm", payload("before-audit-error", List.of(row(2, "401", "14:00", "15:00", COURSE))))
+                .andExpect(status().isOk());
         long id = insert(1, 201, "rollback-booking", at(10, 0), at(11, 0), "RESERVED", null);
         doThrow(new IllegalStateException("test history failure")).when(lifecycle)
                 .insertCourseConflictEvent(eq(id), anyLong(), any(), anyString(), anyString());
@@ -209,10 +253,11 @@ class ScheduleImportConflictIntegrationTest extends BookingClockTestBase {
                 row(3, "201", "10:00", "11:00", COURSE)));
         request("confirm", body).andExpect(status().isInternalServerError());
         assertThat(statusOf(id)).isEqualTo("RESERVED");
-        assertThat(count("SELECT COUNT(*) FROM resource_block")).isZero();
+        assertThat(count("SELECT COUNT(*) FROM resource_block WHERE resource_id = 401")).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM resource_block WHERE resource_id = 201")).isZero();
         assertThat(count("SELECT COUNT(*) FROM reservation_event")).isZero();
-        assertThat(count("SELECT COUNT(*) FROM resource_schedule_event")).isZero();
-        assertThat(count("SELECT COUNT(*) FROM schedule_import_batch")).isZero();
+        assertThat(count("SELECT COUNT(*) FROM resource_schedule_event")).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM schedule_import_batch")).isEqualTo(1);
         assertThat(count("SELECT COUNT(*) FROM violation_record")).isZero();
     }
 

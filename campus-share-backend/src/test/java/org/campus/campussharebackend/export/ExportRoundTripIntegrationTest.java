@@ -22,10 +22,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ExportRoundTripIntegrationTest extends BookingClockTestBase {
     @Test void importedNotesRoundTripAcrossBothFormatsWithoutPrefixesOrDuplicateBlocks() throws Exception {
         var notes = List.of("普通课程", "教学占用｜字面前缀", "=1+1", "含逗号,引号\"及\r\n换行", "");
+        var completeFile = new ArrayList<List<String>>();
         for (int index = 0; index < notes.size(); index++) {
             var start = tomorrowAt(9 + index, 0);
-            confirm("first-" + index, List.of(List.of("201", start.toLocalDate().toString(),
-                    start.toLocalTime().toString(), start.plusHours(1).toLocalTime().toString(), notes.get(index))));
+            completeFile.add(List.of("201", start.toLocalDate().toString(),
+                    start.toLocalTime().toString(), start.plusHours(1).toLocalTime().toString(), notes.get(index)));
+            confirm("first-" + index, completeFile);
             for (String format : List.of("csv", "xlsx")) {
                 var exported = exportRows(format, start);
                 assertThat(exported.get(index).get(4).strip()).isEqualTo(notes.get(index));
@@ -45,7 +47,10 @@ class ExportRoundTripIntegrationTest extends BookingClockTestBase {
         for (String format : List.of("csv", "xlsx")) {
             var rows = exportRows(format, start);
             assertThat(rows.getFirst().get(4)).isEqualTo("教学占用｜手工说明");
-            assertThat(confirm("manual-" + format, rows).path("duplicateCount").asInt()).isEqualTo(1);
+            var result = confirm("manual-" + format, rows);
+            assertThat(result.path("successCount").asInt()).isEqualTo(format.equals("csv") ? 1 : 0);
+            assertThat(result.path("duplicateCount").asInt()).isEqualTo(format.equals("csv") ? 0 : 1);
+            assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM resource_block", Integer.class)).isEqualTo(1);
         }
     }
 

@@ -5,8 +5,12 @@ import { errorMessage, HttpError } from "../api/http";
 import { reservationsApi } from "../api/reservations";
 import { resourcesApi } from "../api/resources";
 import type { Availability, Reservation } from "../types/api";
+import BookingTimeline from "../components/BookingTimeline.vue";
+import type { TimelineRange } from "../utils/bookingTimeline";
+import { timeToHour } from "../utils/bookingRange";
+import { slotStart } from "../utils/bookingTime";
 import StatusBadge from "../components/StatusBadge.vue";
-import { localDate } from "../utils/presentation";
+import { localDate, formatDateTime, formatHour } from "../utils/presentation";
 import { useCurrentTime } from "../composables/useCurrentTime";
 import { useCampus, notify } from "../composables/useCampus";
 import { authState } from "../stores/auth";
@@ -23,60 +27,76 @@ const availability = ref<Availability | null>(null);
 const loading = ref(true);
 const loadError = ref("");
 const date = ref(localDate());
-const startTime = ref("09:00");
-const endTime = ref("10:00");
+const startTime = ref("");
+const endTime = ref("");
+const applicationReason = ref("");
 const submitting = ref(false);
 const submitError = ref("");
 const created = ref<Reservation | null>(null);
+const reminder = ref<HTMLDialogElement | null>(null);
+watch(created, (booking) => {
+  const dialog = reminder.value;
+  if (booking && dialog && !dialog.open) dialog.showModal();
+  if (!booking && dialog?.open) dialog.close();
+}, { flush: "post" });
 const now = useCurrentTime();
 const today = computed(() => localDate(new Date(now.value)));
 watch(today, (value) => {
   date.value = value;
   onDateChange();
 });
-const minimumStart = computed(() =>
-  date.value === today.value
-    ? new Date(Math.ceil(now.value / 60_000) * 60_000).toLocaleTimeString(
-        "en-GB",
-        { timeZone: "Asia/Shanghai", hour: "2-digit", minute: "2-digit" },
-      )
-    : undefined,
-);
-const futurePeriods = computed(() =>
-  (date.value === today.value
-    ? (availability.value?.availablePeriods ?? [])
-    : []
-  )
-    .map((slot) => ({
-      ...slot,
-      startTime:
-        Date.parse(slot.startTime) < now.value
-          ? new Date(Math.ceil(now.value / 60_000) * 60_000 + 8 * 3_600_000)
-              .toISOString()
-              .slice(0, 19) + "+08:00"
-          : slot.startTime,
-    }))
-    .filter((slot) => Date.parse(slot.startTime) < Date.parse(slot.endTime)),
-);
+const dayStart = computed(() => slotStart(date.value, 0));
+const minimumStart = computed(() => {
+  const minutes = Math.ceil((now.value - dayStart.value) / 60_000);
+  return minutes >= 0 && minutes < 1440 ? formatHour(minutes / 60) : undefined;
+});
 
 let lastRequestKey = "";
 let clientRequestId = "";
 
 const resource = computed(() => availability.value?.resource ?? null);
-const selectedStart = computed(
-  () => `${date.value}T${startTime.value}:00+08:00`,
+const isSports = computed(() => ["BADMINTON", "TABLE_TENNIS", "TENNIS"].includes(resource.value?.resourceType ?? ""));
+const startHour = computed(() => timeToHour(startTime.value));
+const endHour = computed(() => endTime.value === "00:00" ? 24 : timeToHour(endTime.value));
+const formRange = computed<TimelineRange | null>(() =>
+  startHour.value < endHour.value ? { start: startHour.value, end: endHour.value } : null,
 );
-const selectedEnd = computed(() => `${date.value}T${endTime.value}:00+08:00`);
+const selectedStart = computed(() => `${date.value}T${startTime.value}:00+08:00`);
+const selectedEnd = computed(() =>
+  endHour.value === 24 ? new Date(slotStart(date.value, 24)).toISOString() : `${date.value}T${endTime.value}:00+08:00`,
+);
+function hourOf(iso: string) {
+  return (Date.parse(iso) - dayStart.value) / 3_600_000;
+}
+const timelineAvailability = computed(() =>
+  (availability.value?.availablePeriods ?? []).map((period) => ({
+    start: hourOf(period.startTime),
+    end: hourOf(period.endTime),
+  })),
+);
+const timelineBlocks = computed(() => [
+  ...(availability.value?.blocks ?? []).map((block) => ({
+    start: hourOf(block.startTime),
+    end: hourOf(block.endTime),
+  })),
+  ...(availability.value?.reservations ?? []).map((booking) => ({
+    start: hourOf(booking.startTime),
+    end: hourOf(booking.endTime),
+  })),
+]);
 
 const localIssue = computed(() => {
   if (!availability.value) return "";
+  if (!startTime.value && !endTime.value) return "";
   if (!date.value || !startTime.value || !endTime.value)
     return "请选择日期和完整的起止时间";
   if (date.value !== today.value) return "当前仅支持当天预约，请选择今天";
   if (!availability.value.resource.enabled) return "资源已停用";
   if (Date.parse(selectedStart.value) < now.value)
     return "不能预约已经开始的时段";
-  if (startTime.value >= endTime.value) return "结束时间必须晚于开始时间";
+  if (!formRange.value) return "结束时间必须晚于开始时间";
+  if (isSports.value && Math.round((endHour.value - startHour.value) * 60) > 90)
+    return "体育场地单次预约最多 90 分钟";
   const block = availability.value.blocks.find((item) =>
     overlaps(
       selectedStart.value,
@@ -86,7 +106,7 @@ const localIssue = computed(() => {
     ),
   );
   if (block) {
-    return `该时段存在${block.blockType === "TEACHING" ? "教学占用" : "停用安排"}：${block.reason}`;
+    return `该时段存在${blockLabel(block.blockType)}：${block.reason}`;
   }
   const conflict = availability.value.reservations.find((item) =>
     overlaps(
@@ -105,8 +125,23 @@ const localIssue = computed(() => {
     )
   )
     return "所选时段当前不可约，请换一个时间";
+  if (availability.value.resource.resourceType === "CLASSROOM") {
+    const reasonLength = Array.from(applicationReason.value.trim()).length;
+    if (!reasonLength) return "教室预约需要填写申请理由";
+    if (reasonLength > 100) return "申请理由最多 100 字";
+  }
   return "";
 });
+
+const highlightedRange = computed(() =>
+  availability.value && !localIssue.value ? formRange.value : null,
+);
+
+function selectRange(range: TimelineRange) {
+  startTime.value = formatHour(range.start);
+  endTime.value = range.end === 24 ? "00:00" : formatHour(range.end);
+}
+watch([startTime, endTime, applicationReason], () => { submitError.value = ""; });
 
 async function loadAvailability() {
   const sequence = ++loadSequence;
@@ -138,6 +173,8 @@ async function loadAvailability() {
 
 function onDateChange() {
   created.value = null;
+  startTime.value = "";
+  endTime.value = "";
   lastRequestKey = "";
   void loadAvailability();
 }
@@ -152,6 +189,7 @@ function ensureRequestId(): string {
 }
 
 async function submit() {
+  if (submitting.value) return;
   if (!availability.value || loading.value) {
     submitError.value = "请先加载可用时段";
     return;
@@ -162,6 +200,10 @@ async function submit() {
   }
   if (Date.parse(selectedStart.value) < Date.now()) {
     submitError.value = "不能预约已经开始的时段，请重新选择时间";
+    return;
+  }
+  if (!startTime.value || !endTime.value) {
+    submitError.value = "请选择开始和结束时间";
     return;
   }
   if (localIssue.value) {
@@ -175,6 +217,9 @@ async function submit() {
       resourceId,
       startTime: selectedStart.value,
       endTime: selectedEnd.value,
+      applicationReason: resource.value?.resourceType === "CLASSROOM"
+        ? applicationReason.value.trim()
+        : undefined,
       clientRequestId: ensureRequestId(),
     });
     lastRequestKey = "";
@@ -205,10 +250,6 @@ function overlaps(
     Date.parse(aStart) < Date.parse(bEnd) &&
     Date.parse(aEnd) > Date.parse(bStart)
   );
-}
-
-function timeLabel(iso: string): string {
-  return iso.slice(11, 16);
 }
 
 function typeLabel(type: string): string {
@@ -256,23 +297,19 @@ onMounted(() => {
       <RouterLink class="btn btn-ghost" to="/bookings">我的预约</RouterLink>
     </div>
 
-    <div v-if="created" class="alert alert-success stack">
+    <div v-if="created" class="alert alert-success stack booking-confirmation">
       <div class="success-line">
         <strong>{{
-          created.status === "RESERVED" ? "预约已确认" : "已找回预约记录"
+          created.status === "PENDING_APPROVAL" ? "申请已提交，等待审批" :
+            created.status === "RESERVED" ? "预约已确认" : "已找回预约记录"
         }}</strong>
         <StatusBadge
           :status="created.status"
           :resource-type="created.resourceType"
         />
       </div>
-      <p>
-        {{ created.resourceName }} · {{ created.startTime.slice(0, 10) }}
-        {{ timeLabel(created.startTime) }}–{{ timeLabel(created.endTime) }}
-      </p>
-      <p class="small">
-        预约号 {{ created.reservationId }}。座位请在确认后 30
-        分钟内到馆；教室和体育场地请在开始后 15 分钟内签到。
+      <p class="confirmation-summary">
+        {{ created.resourceName }} · {{ formatDateTime(created.startTime) }}–{{ formatDateTime(created.endTime) }}
       </p>
       <div class="inline-actions">
         <RouterLink
@@ -283,6 +320,23 @@ onMounted(() => {
         <RouterLink class="btn btn-ghost" to="/bookings">我的预约</RouterLink>
       </div>
     </div>
+
+    <dialog ref="reminder" class="modal booking-reminder"
+      aria-labelledby="booking-reminder-title" aria-describedby="booking-reminder-text">
+      <div v-if="created" class="stack">
+        <h2 id="booking-reminder-title">预约提醒</h2>
+        <p id="booking-reminder-text">
+          预约号 {{ created.reservationId }}。
+          <template v-if="created.status === 'PENDING_APPROVAL'">请在「我的预约」查看审批结果，通过后方可到场扫码签到。</template>
+          <template v-else-if="created.status === 'RESERVED'">请在预约开始前 5 分钟至开始后 15 分钟到场扫码签到。</template>
+        </p>
+        <div class="modal-actions">
+          <button type="button" class="button primary" autofocus @click="reminder?.close()">
+            知道了
+          </button>
+        </div>
+      </div>
+    </dialog>
 
     <div class="panel date-controlbar">
       <label class="field"
@@ -308,11 +362,16 @@ onMounted(() => {
       <div class="stack">
         <form class="card panel stack" @submit.prevent="submit">
           <div>
-            <h2>选择日期与时段</h2>
+            <h2>选择预约时段</h2>
             <p class="small">
-              仅可预约今天尚未开始的开放时段，请避开课程与已有预约。
+              点击可预约的区间，或填写开始和结束时间。
             </p>
           </div>
+
+          <BookingTimeline :date="date" :now="now"
+            :available="timelineAvailability" :blocks="timelineBlocks"
+            :selected="highlightedRange" :disabled="!resource.enabled"
+            :interactive="!submitting" @select="selectRange" />
 
           <div class="form-grid">
             <label class="field">
@@ -322,15 +381,24 @@ onMounted(() => {
                 class="input"
                 type="time"
                 :min="minimumStart"
+                :disabled="submitting"
                 step="60"
               />
             </label>
             <label class="field">
               <span>结束时间</span>
-              <input v-model="endTime" class="input" type="time" step="60" />
+              <input v-model="endTime" class="input" type="time" step="60" :disabled="submitting" />
             </label>
           </div>
 
+          <label v-if="resource.resourceType === 'CLASSROOM'" class="field application-reason">
+            <span>教室申请理由 <small>必填，最多 100 字</small></span>
+            <textarea v-model="applicationReason" class="input" rows="3" maxlength="200"
+              required :disabled="submitting" placeholder="说明预约教室的用途" />
+            <small>{{ Array.from(applicationReason).length }} / 100</small>
+          </label>
+
+          <p v-if="endTime === '00:00'" class="small">结束时间为次日 00:00。</p>
           <div v-if="localIssue" class="alert alert-warning">
             {{ localIssue }}
           </div>
@@ -338,7 +406,7 @@ onMounted(() => {
           <button
             class="btn btn-primary"
             type="submit"
-            :disabled="submitting || !!localIssue || !resource?.enabled"
+            :disabled="submitting || !highlightedRange || !resource.enabled"
           >
             {{ submitting ? "提交中…" : "提交预约" }}
           </button>
@@ -351,82 +419,6 @@ onMounted(() => {
           </p>
         </form>
 
-        <div class="card panel">
-          <h2>当天安排</h2>
-          <div v-if="availability" class="stack">
-            <div>
-              <p class="section-label">可预约时段</p>
-              <div v-if="futurePeriods.length" class="availability-list">
-                <div
-                  v-for="slot in futurePeriods"
-                  :key="slot.startTime"
-                  class="availability-row"
-                >
-                  <span>可预约</span>
-                  <strong
-                    >{{ timeLabel(slot.startTime) }} –
-                    {{ timeLabel(slot.endTime) }}</strong
-                  >
-                </div>
-              </div>
-              <p v-else class="small">当天暂无尚未开始的可预约时段。</p>
-            </div>
-            <div>
-              <p class="section-label">开放时段</p>
-              <div
-                v-if="availability.openings.length"
-                class="availability-list"
-              >
-                <div
-                  v-for="slot in availability.openings"
-                  :key="slot.startTime"
-                  class="availability-row"
-                >
-                  <span>开放</span>
-                  <strong
-                    >{{ timeLabel(slot.startTime) }} –
-                    {{ timeLabel(slot.endTime) }}</strong
-                  >
-                </div>
-              </div>
-              <p v-else class="small">当天暂无开放安排。</p>
-            </div>
-
-            <div v-if="availability.blocks.length">
-              <p class="section-label">不可约安排</p>
-              <div class="availability-list">
-                <div
-                  v-for="block in availability.blocks"
-                  :key="`${block.startTime}-${block.blockType}`"
-                  class="availability-row block-row"
-                >
-                  <span>{{ blockLabel(block.blockType) }}</span>
-                  <span
-                    >{{ timeLabel(block.startTime) }} –
-                    {{ timeLabel(block.endTime) }} · {{ block.reason }}</span
-                  >
-                </div>
-              </div>
-            </div>
-
-            <div v-if="availability.reservations.length">
-              <p class="section-label">已有预约</p>
-              <div class="availability-list">
-                <div
-                  v-for="slot in availability.reservations"
-                  :key="slot.reservationId"
-                  class="availability-row"
-                >
-                  <span>已占用</span>
-                  <span
-                    >{{ timeLabel(slot.startTime) }} –
-                    {{ timeLabel(slot.endTime) }} · {{ slot.status }}</span
-                  >
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
       </div>
 
       <aside class="stack">
@@ -444,6 +436,8 @@ onMounted(() => {
           <ul class="rule-list">
             <li>同一资源的重叠时段只能存在一个有效预约。</li>
             <li>教学占用、停用安排和开放时段外均不可预约。</li>
+            <li v-if="resource.resourceType === 'CLASSROOM'">教室预约通过管理员审批后方可签到。</li>
+            <li v-if="isSports">每次最多 90 分钟，与同场地占用时段至少间隔 10 分钟。</li>
             <li>
               教室和体育场地仅限当天预约，开始前可取消。
             </li>
@@ -462,3 +456,26 @@ onMounted(() => {
     <div v-else class="card empty">资源不存在或暂不可用。</div>
   </section>
 </template>
+
+<style scoped>
+.booking-confirmation {
+  margin-bottom: 18px;
+}
+.booking-confirmation .success-line strong {
+  font-size: clamp(23px, 2.5vw, 28px);
+}
+.booking-confirmation .confirmation-summary {
+  font-size: clamp(17px, 1.8vw, 21px);
+  line-height: 1.5;
+}
+.booking-confirmation .inline-actions a {
+  font-size: 15px;
+}
+.booking-reminder {
+  width: min(440px, calc(100% - 32px));
+}
+.booking-reminder h2 {
+  margin: 0;
+  font-size: 22px;
+}
+</style>

@@ -18,20 +18,27 @@ const loadError = ref("");
 
 const filters = [
   { value: "ALL", label: "全部记录" },
+  { value: "PENDING_APPROVAL", label: "待审批" },
   { value: "RESERVED", label: "待签到" },
   { value: "CHECKED_IN", label: "使用中" },
   { value: "COMPLETED", label: "已完成" },
   { value: "CANCELLED", label: "已取消" },
 ];
 
-const records = computed(() =>
-  state.bookings
-    .filter((b) => filter.value === "ALL" || b.state === filter.value)
-    .map((b) => ({
+const records = computed(() => {
+  const filtered = state.bookings.filter((b) => filter.value === "ALL" || b.state === filter.value);
+  if (isDemo) {
+    const terminal = (status: string) => Number(status === "COMPLETED" || status === "CANCELLED");
+    filtered.sort((a, b) => terminal(a.state) - terminal(b.state) ||
+      Date.parse(b.createdAt ?? `${b.date}T00:00:00+08:00`) -
+      Date.parse(a.createdAt ?? `${a.date}T00:00:00+08:00`) ||
+      b.id.localeCompare(a.id, undefined, { numeric: true }));
+  }
+  return filtered.map((b) => ({
       ...b,
       space: state.resources.find((s) => s.id === b.resourceId),
-    })),
-);
+    }));
+});
 
 let sequence = 0;
 async function refresh() {
@@ -60,7 +67,7 @@ function isDeadlinePassed(deadlineStr?: string | null) {
   return now.value >= Date.parse(deadlineStr);
 }
 function bookingDeadline(record: (typeof records.value)[number]) {
-  return checkInDeadline({ ...record, resourceType: record.space?.resourceType ?? record.space?.kind });
+  return checkInDeadline({ ...record, status: record.state, resourceType: record.space?.resourceType ?? record.space?.kind });
 }
 
 watch([filter, page], refresh);
@@ -166,6 +173,9 @@ onMounted(refresh);
           </template>
         </p>
 
+
+        <p v-if="record.reviewReason" class="muted">驳回理由：{{ record.reviewReason }}</p>
+        <p v-else-if="record.state === 'PENDING_APPROVAL'" class="muted">等待管理员审批。</p>
 
         <RouterLink
           v-if="record.space?.kind === 'LIBRARY_SEAT'"

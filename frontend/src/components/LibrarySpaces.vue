@@ -17,7 +17,7 @@ const props=defineProps<{rooms:Space[];keyword:string;admin:boolean}>();
 type Entry={id:string;resourceId:string;name:string;type:string;begin:string;finish:string;
  state:keyof typeof stateLabels;review:string;note?:string;required:number;arrived:number;signed:boolean;owner:boolean};
 const route=useRoute(),router=useRouter(),campus=useCampus();
-const {ids,toggle}=useFavorites();
+const {ids,toggle,pending: savingFavorite}=useFavorites();
 const now=useCurrentTime();
 const today=computed(()=>localDate(new Date(now.value)));
 const tomorrow=computed(()=>localDate(new Date(now.value+86400000)));
@@ -173,7 +173,11 @@ onMounted(async()=>{
         <p>{{formatHour(roomRules[s.resourceType!]!.open/60)}} – {{formatHour(roomRules[s.resourceType!]!.close/60)}}</p>
         <div class="actions" v-if="!admin">
           <button class="button primary" :disabled="campus.isDemo||s.disabled||!!until" @click="open(s)">{{s.disabled?'已停用':'选择时段'}}</button>
-          <button class="button secondary" @click="toggle(s.id)">{{ids.includes(s.id)?'取消收藏':'收藏'}}</button>
+          <button v-if="!campus.isDemo" type="button" class="button secondary"
+            :aria-label="`收藏 ${s.name}`" :aria-pressed="ids.includes(s.id)"
+            :disabled="savingFavorite" @click="toggle(s.id)">
+            {{ ids.includes(s.id) ? "已收藏" : "收藏" }}
+          </button>
         </div>
         <button v-else-if="s.resourceType==='QUIET_POD'" class="button secondary" @click="showCode(s)">查看地点码</button>
       </template>

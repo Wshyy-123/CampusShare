@@ -9,6 +9,8 @@ const props = defineProps<{
 }>();
 
 const label = computed(() => {
+  if (props.status === "PENDING_APPROVAL") return stateLabels.PENDING_APPROVAL;
+  if (props.cancelReason === "APPROVAL_REJECTED") return "已驳回";
   if (props.status === "RESERVED") {
     if (props.resourceType === "DISCUSSION_ROOM") return "已预约";
     if (props.resourceType === "LIBRARY_SEAT") return "已预约 · 待到馆";
@@ -26,7 +28,7 @@ const label = computed(() => {
   return props.status;
 });
 
-const badgeClass = computed(() => `badge status-${props.status.toLowerCase()}`);
+const badgeClass = computed(() => `badge status-${props.status === "PENDING_APPROVAL" ? "reserved" : props.status.toLowerCase()}`);
 </script>
 
 <template>

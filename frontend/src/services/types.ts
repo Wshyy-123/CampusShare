@@ -115,7 +115,13 @@ export interface CampusService {
   ): Promise<Reservation>;
   freeMinutes?(id:string,date:string): {from:number;to:number}[];
   isPeriodAvailable(resourceId: string, date: string, start: number, end: number): boolean;
-  reserve(resourceId: string, date: string, start: number, end?: number): Promise<boolean>;
+  reserve(
+    resourceId: string,
+    date: string,
+    start: number,
+    end?: number,
+    applicationReason?: string,
+  ): Promise<boolean>;
   disableResource(
     resourceId: string,
     startTime: string,

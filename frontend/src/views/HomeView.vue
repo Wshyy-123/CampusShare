@@ -84,6 +84,11 @@ const exactTime=computed({
 const start = ref(-1);
 const dialog = ref<HTMLDialogElement>();
 const problem = ref("");
+const applicationReason = ref("");
+const needsApplicationReason = computed(() => source.value?.kind === "CLASSROOM");
+const applicationReasonLength = computed(() => Array.from(applicationReason.value.trim()).length);
+const validApplicationReason = computed(() => !needsApplicationReason.value ||
+  (applicationReasonLength.value > 0 && applicationReasonLength.value <= 100));
 const options = ref<number[]>([]);
 const startHour = computed(()=>start.value/60);
 const finish = computed(()=>(start.value+minutes.value)/60);
@@ -141,6 +146,7 @@ async function prepare(row?:Reservation, seed?:Space) {
     return;
   }
   quick.value = !row;
+  applicationReason.value = "";
   let original = -1;
   if (row) {
   const item = campus.state.resources.find(s=>s.id===row.resourceId);
@@ -195,9 +201,16 @@ async function prepare(row?:Reservation, seed?:Space) {
 }
 async function submit(s:Space) {
   if(busy.value || !choices.value.some(v=>v.s.id===s.id)) return;
+  if (s.kind === "CLASSROOM" && !validApplicationReason.value) {
+    problem.value = applicationReasonLength.value
+      ? "申请理由最多 100 字。"
+      : "教室预约需要填写申请理由。";
+    return;
+  }
   busy.value=true;
   try {
-    if(await campus.reserve(s.id,day.value,startHour.value,finish.value)) {
+    if(await campus.reserve(s.id,day.value,startHour.value,finish.value,undefined,
+      s.kind === "CLASSROOM" ? applicationReason.value.trim() : undefined)) {
       dialog.value?.close();
       await refresh();
       await router.push("/bookings");
@@ -214,7 +227,7 @@ async function submit(s:Space) {
 
 <template>
 <section class="personal">
-  <header><h1>今天的安排</h1>
+  <header><h2>今天的安排</h2>
     <RouterLink to="/bookings">我的预约 →</RouterLink></header>
   <div v-if="campus.isDemo" class="sheet">演示模式 · <RouterLink to="/bookings">查看演示预约 →</RouterLink></div>
   <div v-else-if="error" class="sheet">{{error}} <button class="button secondary" @click="refresh">重试</button></div>
@@ -235,7 +248,7 @@ async function submit(s:Space) {
     </RouterLink>
   </div>
   <div class="line finder" v-if="!campus.isDemo && quickTypes.length">
-    <strong>{{ selectedType==="LIBRARY_SEAT" ? "按日期推荐图书馆座位" : "按时长寻找空闲场地" }}</strong>
+    <h2>{{ selectedType==="LIBRARY_SEAT" ? "按日期推荐图书馆座位" : "按时长寻找空闲场地" }}</h2>
     <select v-if="selectedType!=='LIBRARY_SEAT'" v-model="duration" aria-label="连续使用时长">
       <option v-for="m in [30,60,90,120,180]" :key="m" :value="m">{{m}} 分钟</option>
     </select>
@@ -275,11 +288,17 @@ async function submit(s:Space) {
       <input v-model="exactTime" type="time" step="60" :disabled="busy">
       <span v-if="start>=0 && finish<=24"> 至 {{formatHour(finish)}}</span>
     </label>
+    <label v-if="needsApplicationReason" class="application-reason">
+      教室申请理由 <span>必填，最多 100 字</span>
+      <textarea v-model="applicationReason" rows="3" maxlength="200" required
+        :disabled="busy" placeholder="说明预约教室的用途" />
+      <small>{{ Array.from(applicationReason).length }} / 100</small>
+    </label>
     <p v-if="start>=0 && start===preferredMinute">这个开始时间曾用于你已完成的同类预约。</p>
     <h3 v-if="start>=0">本时段可约场地</h3>
     <p v-if="start>=0 && !choices.length">该时段无法连续使用，请换一个时间。</p>
     <div class="line" v-for="{s,reason} in choices" :key="s.id"><div>{{s.name}}<small>{{reason}} · {{s.location}}</small></div>
-      <button class="button primary" :disabled="busy" @click="submit(s)">确认预约</button></div>
+      <button class="button primary" :disabled="busy || !validApplicationReason" @click="submit(s)">确认预约</button></div>
     <RouterLink v-if="!busy" :to="{path:'/resources',query:{kind:source?.kind}}">查看同类场地 →</RouterLink>
   </dialog>
 </section>
@@ -287,7 +306,7 @@ async function submit(s:Space) {
 
 <style scoped>
 .personal{display:grid;gap:20px;min-width:0;color:var(--text)}
-h1,h2,h3,p{margin:0}h1{font-size:clamp(28px,4vw,40px)}h2{font-size:21px}
+h2,h3,p{margin:0}h2{font-size:21px}
 header,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .line{padding:15px 0}.line+.line{border-top:1px solid var(--border)}
 .sheet,dialog,.tiles a{background:var(--surface);border:1px solid var(--border);border-radius:17px;color:var(--text);min-width:0}
@@ -299,6 +318,6 @@ header,.line{display:flex;align-items:center;justify-content:space-between;gap:1
 b{color:var(--accent);font-size:26px;margin-left:6px}summary,header a,dialog>a{color:var(--accent);cursor:pointer}
 dialog{width:min(94vw,560px);margin:auto;max-height:88dvh;overflow:auto}
 .finder div{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.finder select{width:auto;margin:0}.finder{padding:0}
-dialog input{color:inherit;background:var(--bg);padding:10px;border:1px solid var(--border);border-radius:10px}dialog h3{margin-top:16px}dialog::backdrop{background:#0009}select{width:100%;padding:12px;margin:12px 0;background:var(--surface-raised);color:inherit;border:1px solid var(--border);border-radius:10px}
+dialog input,dialog textarea{color:inherit;background:var(--bg);padding:10px;border:1px solid var(--border);border-radius:10px}dialog textarea{display:block;width:100%;resize:vertical;margin-top:6px}dialog h3{margin-top:16px}dialog::backdrop{background:#0009}select{width:100%;padding:12px;margin:12px 0;background:var(--surface-raised);color:inherit;border:1px solid var(--border);border-radius:10px}
 @media(max-width:820px){.tiles{grid-template-columns:1fr 1fr;gap:10px}.lower{grid-template-columns:1fr}.personal{gap:14px}}
 </style>

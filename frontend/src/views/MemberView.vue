@@ -5,11 +5,11 @@ import { useCampus } from "../composables/useCampus";
 import { useFavorites } from "../composables/useFavorites";
 import { authState } from "../stores/auth";
 import { request, errorMessage } from "../api/http";
-import { dateAfter, kindLabels } from "../utils/presentation";
+import { dateAfter, formatDateTime, kindLabels } from "../utils/presentation";
 
 type Case = {id:string;account:string;reservationId:string;resource:string;reason:string;occurredAt:string;
   explanation:string|null;decision:string|null;response:string|null;reviewer:string|null;reviewedAt:string|null};
-type Data = {score:number;grade:string;violations:number;completed:number;today:number;inUse:number;enabled:number;records:Case[]};
+type Data = {score:number;grade:string;violations:number;completed:number;suspendedUntil?:string|null;today:number;inUse:number;enabled:number;records:Case[]};
 const reasons:Record<string,string>={MULTI_NO_SHOW:"多元空间签到人数不足",NO_SHOW:"未按时到馆",SPORTS_NO_SHOW:"体育未签到",NO_EXIT:"闭馆未签离",TEMP_NO_EXIT:"暂离未刷卡",TEMP_TIMEOUT:"暂离超时"};
 const labels:Record<string,string>={PENDING:"待审核",APPROVED:"申诉通过 · 已撤销扣分",REJECTED:"未通过"};
 const admin=useRoute().name==="admin-overview";
@@ -97,8 +97,12 @@ async function send(){
       <div class="stats"><div>预约信用 · {{data.grade}}<b>{{data.score}} 分</b></div>
         <div>正常完成<b>{{data.completed}} 次</b></div><div>有效违规<b>{{data.violations}} 次</b></div>
         <div>待审核申诉<b>{{queue}} 条</b></div></div>
-      <details><summary>近 30 天计分规则 · 不限制预约</summary>
-        <p>含今天在内的 30 个自然日，从 100 分起按时间计算。每次违规扣 5 分，正常完成一次恢复 1 分，最低 0 分，最高 100 分。申诉通过后撤销对应扣分。历史记录保留。</p>
+      <p v-if="data.suspendedUntil" class="alert alert-warning">
+        预约权限已暂停，将于 {{formatDateTime(data.suspendedUntil)}} 恢复。
+      </p>
+      <details><summary>预约信用规则</summary>
+        <p>按近 30 天记录计算，满分 100 分。每次有效违规扣 5 分，正常完成一次加 2 分，申诉通过后撤销对应扣分。</p>
+        <p>违规后为 75～84 分，暂停新预约 3 天。低于 75 分，暂停 7 天。期满自动恢复。</p>
         <p>90 分起为优秀，80 分起为良好，60 分起为一般，低于 60 分为需改善。</p>
       </details>
       <section class="box"><header><h2>我的收藏 · {{favorites.length}}</h2><RouterLink to="/resources">发现空间 →</RouterLink></header>

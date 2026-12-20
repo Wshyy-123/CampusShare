@@ -155,7 +155,7 @@ export function reservationToBooking(value: Reservation): Booking {
   instant(value.startTime);
   instant(value.endTime);
   requireValue(
-    ["RESERVED", "CHECKED_IN", "COMPLETED", "CANCELLED"].includes(
+    ["PENDING_APPROVAL", "RESERVED", "CHECKED_IN", "COMPLETED", "CANCELLED"].includes(
       value.status,
     ) && Date.parse(value.startTime) < Date.parse(value.endTime),
   );
@@ -171,6 +171,9 @@ export function reservationToBooking(value: Reservation): Booking {
     endTime: value.endTime,
     arrivalDeadline: value.arrivalDeadline,
     cancelReason: value.cancelReason,
+    applicationReason: value.applicationReason,
+    reviewReason: value.reviewReason,
+    createdAt: value.createdAt,
     state: value.status,
   };
 }
@@ -438,15 +441,23 @@ export function createApiCampusService(
       return value.resource.enabled && current>=Date.parse(localDate()+"T07:00:00+08:00") &&
         first<last && first<=latest && value.availablePeriods.some(p=>Date.parse(p.startTime)<=first && Date.parse(p.endTime)>=last);
     }
+    const sports = ["BADMINTON", "TABLE_TENNIS", "TENNIS"].includes(value?.resource.resourceType ?? "");
     return validBookingRange(date, start, end) && !!value?.resource.enabled
+      && (!sports || end - start <= 1.5)
       && value.availablePeriods.some(period => hour(period.startTime, date) <= start
         && hour(period.endTime, date) >= end);
   }
-  async function reserve(resourceId: string, date: string, start: number, end = start + 1) {
+  async function reserve(
+    resourceId: string,
+    date: string,
+    start: number,
+    end = start + 1,
+    applicationReason?: string,
+  ) {
     if (!isPeriodAvailable(resourceId, date, start, end))
       throw new HttpError("RESOURCE_UNAVAILABLE", "该时段不可预约，请重新加载");
     const version = epoch;
-    const key = `${resourceId}/${date}/${start}/${end}`;
+    const key = `${resourceId}/${date}/${start}/${end}/${applicationReason?.trim() ?? ""}`;
     const clientRequestId = pending.get(key) ?? crypto.randomUUID();
     pending.set(key, clientRequestId);
     const startTime = new Date(
@@ -460,6 +471,7 @@ export function createApiCampusService(
           resourceId,
           startTime,
           endTime,
+          applicationReason: applicationReason?.trim() || undefined,
           clientRequestId,
         }),
       );
@@ -480,8 +492,10 @@ export function createApiCampusService(
     ]);
     current(version);
     if (refresh.some((r) => r.status === "rejected"))
-      state.error = "预约已成功，但列表刷新失败，请重新加载后查看。";
-    notify("预约已由后端确认，可在“我的预约”查看。");
+      state.error = "预约记录已保存，列表刷新失败，请重新加载。";
+    notify(booking.state === "PENDING_APPROVAL"
+      ? "已提交教室预约申请，可在「我的预约」查看审批结果。"
+      : "预约成功，可在「我的预约」查看。");
     return true;
   }
   async function loadManagedResources(

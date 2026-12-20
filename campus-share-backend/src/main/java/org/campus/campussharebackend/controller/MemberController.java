@@ -8,6 +8,7 @@ import org.campus.campussharebackend.auth.CurrentUserProvider;
 import org.campus.campussharebackend.common.ApiResponse;
 import org.campus.campussharebackend.common.BusinessException;
 import org.campus.campussharebackend.common.TimeFormats;
+import org.campus.campussharebackend.service.ReservationCreditService;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -20,11 +21,14 @@ public class MemberController {
     private final CurrentUserProvider users;
     private final JdbcTemplate db;
     private final Clock clock;
+    private final ReservationCreditService creditService;
 
-    public MemberController(CurrentUserProvider users, JdbcTemplate db, @Qualifier("lifecycleClock") Clock clock) {
+    public MemberController(CurrentUserProvider users, JdbcTemplate db, @Qualifier("lifecycleClock") Clock clock,
+                            ReservationCreditService creditService) {
         this.users = users;
         this.db = db;
         this.clock = clock;
+        this.creditService = creditService;
     }
 
     private long member() {
@@ -60,7 +64,8 @@ public class MemberController {
     public record Case(String id,String account,String reservationId,String resource,String reason,
                        LocalDateTime occurredAt,String explanation,String decision,String response,
                        LocalDateTime submittedAt,LocalDateTime reviewedAt,String reviewer) {}
-    public record Credit(int score,String grade,int completed,int violations,List<Case> records) {}
+    public record Credit(int score,String grade,int completed,int violations,
+                         String suspendedUntil,List<Case> records) {}
     public record Review(String text,Boolean approve) {}
 
     private List<Case> records(Long owner) {
@@ -83,28 +88,11 @@ public class MemberController {
     @Transactional(readOnly=true)
     public ApiResponse<Credit> credit() {
         var owner = member();
-        var now = TimeFormats.now(clock);
-        var since = now.toLocalDate().minusDays(29).atStartOfDay();
-        var changes = db.queryForList("""
-                SELECT delta FROM (
-                  SELECT v.occurred_at AS moment,-5 AS delta FROM violation_record v
-                  JOIN reservation b ON b.id=v.reservation_id AND b.user_id=v.user_id
-                  LEFT JOIN credit_appeal a ON a.violation_id=v.id
-                  WHERE v.user_id=? AND COALESCE(a.decision,'')!='APPROVED'
-                  UNION ALL
-                  SELECT MIN(e.occurred_at),1 FROM reservation_event e JOIN reservation b ON b.id=e.reservation_id
-                  WHERE b.user_id=? AND e.event_type='COMPLETED'
-                  AND NOT EXISTS (SELECT 1 FROM violation_record v WHERE v.reservation_id=b.id)
-                  GROUP BY b.id
-                ) changes WHERE moment BETWEEN ? AND ? ORDER BY moment,delta
-                """,Integer.class,owner,owner,since,now);
-        int score=100, violations=0;
-        for (int delta:changes) {
-            if (delta<0) violations++;
-            score=Math.max(0,Math.min(100,score+delta));
-        }
+        var credit = creditService.snapshot(owner, TimeFormats.now(clock));
+        int score = credit.score();
         String grade=score>=90?"优秀":score>=80?"良好":score>=60?"一般":"需改善";
-        return ApiResponse.ok("OK",new Credit(score,grade,changes.size()-violations,violations,records(owner)));
+        return ApiResponse.ok("OK", new Credit(score, grade, credit.completed(), credit.violations(),
+                TimeFormats.format(credit.suspendedUntil()), records(owner)));
     }
 
     private String text(Review input) {

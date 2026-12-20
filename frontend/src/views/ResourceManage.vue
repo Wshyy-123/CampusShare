@@ -143,28 +143,8 @@ onMounted(refresh);
 </script>
 
 <template>
-  <section class="page-intro">
-    <span class="eyebrow">CURATE EVERY SPACE</span>
-    <h1>准确维护，<span class="gradient-text">共享资源。</span></h1>
-    <p>集中维护资源名称、位置、类型和启用状态，供同学在发现空间页预约。</p>
-    <p class="muted">
-      同一地点、同一类型的编号标签不能重复；已有资源请直接编辑，停用资源也保留其编号。
-    </p>
-    <p class="muted">
-      停用会取消尚未使用的有效预约并保留历史；存在正在使用的预约时不能停用。重新启用不会恢复已取消预约。有预约历史的资源不能改类型。
-    </p>
-  </section>
   <div class="section-heading">
-    <div>
-      <h2>资源管理</h2>
-      <p class="muted">
-        {{
-          isDemo
-            ? "管理员界面预览 · 保存只更新本次页面数据，刷新后重置"
-            : "数据写入主后端，权限与字段由服务端校验"
-        }}
-      </p>
-    </div>
+    <h1 class="admin-page-title">资源管理</h1>
     <button class="button primary" @click="openCreate">
       <AppIcon name="plus" :size="18" />新增资源
     </button>
@@ -273,13 +253,7 @@ onMounted(refresh);
           <AppIcon name="close" />
         </button>
       </div>
-      <p class="muted form-description">
-        {{
-          isDemo
-            ? "演示模式仅更新本次页面内存，不会写入数据库。"
-            : "保存场地信息。停用后，对应场地将按规则暂停预约。"
-        }}
-      </p>
+      <p v-if="isDemo" class="muted form-description">演示模式的改动在刷新后重置。</p>
       <label class="form-field"
         >资源名称<input
           v-model="form.name"
@@ -354,6 +328,11 @@ onMounted(refresh);
           ><input v-model="form.enabled" type="checkbox" />启用该资源</label
         >
       </div>
+      <details v-if="!isDemo" class="muted form-description">
+        <summary>编号与停用规则</summary>
+        <p>同一地点、同一类型的编号必须唯一，停用场地仍占用原编号。有预约历史的资源类型固定。</p>
+        <p>有使用中预约的场地须等使用结束后停用。停用会取消尚未使用的有效预约，重新启用后需重新预约。</p>
+      </details>
       <p v-if="formError" class="error-message" role="alert">{{ formError }}</p>
       <div class="modal-actions">
         <button class="button secondary" type="button" @click="dialog?.close()">

@@ -53,7 +53,8 @@ public interface ResourceMapper {
 
     List<ReservationSlot> listActiveReservationsForDate(@Param("resourceId") long resourceId,
                                                         @Param("dayStart") LocalDateTime dayStart,
-                                                        @Param("dayEnd") LocalDateTime dayEnd);
+                                                        @Param("dayEnd") LocalDateTime dayEnd,
+                                                        @Param("includeCompleted") boolean includeCompleted);
 
     List<ResourceRecord> listAll(@Param("keyword") String keyword,
                                  @Param("resourceType") String resourceType,

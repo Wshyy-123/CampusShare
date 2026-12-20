@@ -14,6 +14,8 @@
         res.arrival_deadline,
         res.status,
         res.cancel_reason,
+        res.review_reason,
+        res.application_reason,
         res.check_in_at,
         res.check_out_at,
         res.created_at,
@@ -23,7 +25,7 @@
     <select id="findByUserAndClientRequestId"
             resultType="org.campus.campussharebackend.reservation.entity.ReservationRecord">
         SELECT id, user_id, resource_id, client_request_id, start_at, end_at, accepted_at,
-               arrival_deadline, status, cancel_reason, check_in_at, check_out_at, created_at, updated_at
+               arrival_deadline, status, cancel_reason, review_reason, application_reason, check_in_at, check_out_at, created_at, updated_at
         FROM reservation
         WHERE user_id = #{userId}
           AND client_request_id = #{clientRequestId}
@@ -32,7 +34,7 @@
     <select id="lockByUserAndClientRequestId"
             resultType="org.campus.campussharebackend.reservation.entity.ReservationRecord">
         SELECT id, user_id, resource_id, client_request_id, start_at, end_at, accepted_at,
-               arrival_deadline, status, cancel_reason, check_in_at, check_out_at, created_at, updated_at
+               arrival_deadline, status, cancel_reason, review_reason, application_reason, check_in_at, check_out_at, created_at, updated_at
         FROM reservation
         WHERE user_id = #{userId}
           AND client_request_id = #{clientRequestId}
@@ -41,10 +43,11 @@
 
     <select id="lockConflicts" resultType="org.campus.campussharebackend.reservation.entity.ReservationRecord">
         SELECT id, user_id, resource_id, client_request_id, start_at, end_at, accepted_at,
-               arrival_deadline, status, cancel_reason, check_in_at, check_out_at, created_at, updated_at
+               arrival_deadline, status, cancel_reason, review_reason, application_reason, check_in_at, check_out_at, created_at, updated_at
         FROM reservation
         WHERE resource_id = #{resourceId}
-          AND status IN ('RESERVED', 'CHECKED_IN')
+          AND (status IN ('PENDING_APPROVAL', 'RESERVED', 'CHECKED_IN')
+          <if test="includeCompleted">OR (status = 'COMPLETED' AND check_in_at IS NOT NULL)</if>)
           AND start_at &lt; #{end}
           AND end_at &gt; #{start}
         ORDER BY id
@@ -54,9 +57,9 @@
     <insert id="insert" parameterType="org.campus.campussharebackend.reservation.entity.ReservationRecord"
             useGeneratedKeys="true" keyProperty="id">
         INSERT INTO reservation (user_id, resource_id, client_request_id, start_at, end_at,
-                                 accepted_at, arrival_deadline, status, created_at, updated_at)
+                                 accepted_at, arrival_deadline, status, application_reason, created_at, updated_at)
         VALUES (#{userId}, #{resourceId}, #{clientRequestId}, #{startAt}, #{endAt},
-                #{acceptedAt}, #{arrivalDeadline}, #{status}, #{createdAt}, #{updatedAt})
+                #{acceptedAt}, #{arrivalDeadline}, #{status}, #{applicationReason}, #{createdAt}, #{updatedAt})
     </insert>
 
     <insert id="insertEvent">
@@ -116,12 +119,19 @@
         <if test="to != null">
             AND res.start_at &lt; #{to}
         </if>
-        ORDER BY res.start_at DESC, res.id DESC
+        ORDER BY CASE WHEN res.status IN ('PENDING_APPROVAL', 'RESERVED', 'CHECKED_IN') THEN 0 ELSE 1 END,
+                 res.created_at DESC, res.id DESC
         LIMIT #{size} OFFSET #{offset}
     </select>
 
     <sql id="adminFilter">
         <where>
+            <if test="resourceTypes != null and !resourceTypes.isEmpty()">
+                AND r.resource_type IN
+                <foreach collection="resourceTypes" item="type" open="(" separator="," close=")">
+                    #{type}
+                </foreach>
+            </if>
             <if test="location != null and location != ''">
                 AND r.location LIKE CONCAT('%', #{location}, '%')
             </if>
@@ -136,6 +146,13 @@
             </if>
         </where>
     </sql>
+
+    <select id="findAdminDetail" resultType="org.campus.campussharebackend.reservation.entity.AdminReservationRow">
+        SELECT <include refid="reservationColumns"/>, r.name AS resource_name, r.resource_type,
+               r.location, r.unit_label, u.account AS user_account, u.display_name AS user_display_name
+        FROM reservation res JOIN resource r ON r.id = res.resource_id
+        JOIN app_user u ON u.id = res.user_id WHERE res.id = #{id}
+    </select>
 
     <select id="countAdmin" resultType="long">
         SELECT COUNT(*)
@@ -189,7 +206,7 @@
                 ORDER BY res.created_at DESC, res.id DESC LIMIT 100
             </when>
             <otherwise>
-                AND res.status IN ('RESERVED','CHECKED_IN')
+                AND res.status IN ('PENDING_APPROVAL','RESERVED','CHECKED_IN')
                 AND res.start_at &lt; #{end} AND res.end_at &gt; #{start}
                 <if test="exclude != null">AND res.resource_id != #{exclude}</if>
                 ORDER BY res.start_at, res.id

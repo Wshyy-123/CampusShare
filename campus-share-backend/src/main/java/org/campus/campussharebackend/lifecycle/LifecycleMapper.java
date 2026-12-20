@@ -45,7 +45,7 @@ public interface LifecycleMapper {
     record Candidate(long id, long resourceId) {}
     record Admin(long id, String role, boolean enabled) {}
 
-    @Select("SELECT id, user_id, resource_id, start_at, end_at, accepted_at, status, check_in_at FROM reservation WHERE resource_id = #{resourceId} AND status IN ('RESERVED','CHECKED_IN') ORDER BY id FOR UPDATE")
+    @Select("SELECT id, user_id, resource_id, start_at, end_at, accepted_at, status, check_in_at FROM reservation WHERE resource_id = #{resourceId} AND status IN ('PENDING_APPROVAL','RESERVED','CHECKED_IN') ORDER BY id FOR UPDATE")
     List<Reservation> lockAllActive(long resourceId);
 
     @Select("SELECT id FROM reservation WHERE resource_id = #{resourceId} ORDER BY id FOR UPDATE")
@@ -60,7 +60,7 @@ public interface LifecycleMapper {
     String OVERLAPPING_RESERVATIONS = """
             SELECT id, user_id, resource_id, start_at, end_at, accepted_at, status, check_in_at
             FROM reservation WHERE resource_id = #{resourceId}
-              AND status IN ('RESERVED', 'CHECKED_IN')
+              AND status IN ('PENDING_APPROVAL', 'RESERVED', 'CHECKED_IN')
               AND start_at < #{end} AND end_at > #{start}
             ORDER BY id
             """;
@@ -97,7 +97,7 @@ public interface LifecycleMapper {
 
     @Update("""
             UPDATE reservation SET status = 'CANCELLED', cancel_reason = #{reason}, updated_at = #{now}
-            WHERE id = #{id} AND status IN ('RESERVED', 'CHECKED_IN')
+            WHERE id = #{id} AND status IN ('PENDING_APPROVAL', 'RESERVED', 'CHECKED_IN')
             """)
     int cancel(@Param("id") long id, @Param("reason") String reason, @Param("now") LocalDateTime now);
 

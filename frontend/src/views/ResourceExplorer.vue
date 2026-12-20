@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useRoute, useRouter, RouterLink } from "vue-router";
+import BookingTimeline from "../components/BookingTimeline.vue";
 import AppIcon from "../components/common/AppIcon.vue";
 import PlaceCodeDialog from "../components/PlaceCodeDialog.vue";
 import SpaceScene from "../components/visual/SpaceScene.vue";
@@ -8,7 +9,6 @@ import {
   kindLabels,
   localDate,
   formatHour,
-  rules,
 } from "../utils/presentation";
 import { useFavorites } from "../composables/useFavorites";
 import { useCampus } from "../composables/useCampus";
@@ -22,13 +22,14 @@ import LibrarySpaces from "../components/LibrarySpaces.vue";
 import LibrarySeatMap from "../components/LibrarySeatMap.vue";
 
 const router = useRouter();
-const {ids: favorites,toggle: favorite,pending: saving}=useFavorites();
+const { ids: favorites, toggle: favorite, pending: saving } = useFavorites();
 const route = useRoute();
 const {
   state,
   isDemo,
   slots: campusSlots,
   blocks,
+  freeMinutes,
   reserve,
   isPeriodAvailable,
   loadAvailability,
@@ -126,6 +127,13 @@ const chosenHour = ref<number | null>(null);
 const selectedSeatRange = ref<{ date: string; start: number; end: number } | null>(null);
 const detailLoading = ref(false);
 const detailError = ref("");
+const reservationError = ref("");
+const applicationReason = ref("");
+const needsApplicationReason = computed(() => selectedSpace.value?.kind === "CLASSROOM");
+const applicationReasonLength = computed(() => Array.from(applicationReason.value.trim()).length);
+const validApplicationReason = computed(() => !needsApplicationReason.value ||
+  (applicationReasonLength.value > 0 && applicationReasonLength.value <= 100));
+const reservationFeedback = ref<HTMLDialogElement | null>(null);
 let detailRequest = 0;
 const placeCode = ref<InstanceType<typeof PlaceCodeDialog> | null>(null);
 const detailDialog = ref<HTMLDialogElement | null>(null);
@@ -174,8 +182,19 @@ const chosenSlotAvailable = computed(() =>
     (slot) => slot.start === chosenHour.value && slot.available,
   ),
 );
+const quickSlots = computed(() => selectedSlots.value.filter(slot => slot.available));
 const detailBlocks = computed(() =>
   selectedSpace.value ? blocks(selectedSpace.value.id, date.value) : [],
+);
+const timelineAvailability = computed(() =>
+  selectedSpace.value && !isDemo
+    ? freeMinutes(selectedSpace.value.id, date.value).map(({from, to}) => ({start: from / 60, end: to / 60}))
+    : availableRanges.value,
+);
+const quickSelection = computed(() =>
+  chosenHour.value !== null && chosenSlotAvailable.value
+    ? { start: chosenHour.value, end: chosenHour.value + 1 }
+    : null,
 );
 const availableRanges = computed(() => {
   const ranges: { start: number; end: number }[] = [];
@@ -205,6 +224,8 @@ async function loadDetail() {
   detailLoading.value = false;
 }
 function openDetail(space: Space, range?: { date: string; start: number; end: number }) {
+  reservationError.value = "";
+  applicationReason.value = "";
   selectedSpace.value = space;
   selectedSeatRange.value = range ?? null;
   chosenHour.value = null;
@@ -214,13 +235,30 @@ function openDetail(space: Space, range?: { date: string; start: number; end: nu
 async function makeReservation() {
   if (submitting.value || isAdmin.value || !selectedSpace.value || !chosenSlotAvailable.value || detailLoading.value || detailError.value)
     return;
+  if (selectedSpace.value.kind === "CLASSROOM" && !validApplicationReason.value) {
+    reservationError.value = applicationReasonLength.value
+      ? "申请理由最多 100 字。"
+      : "教室预约需要填写申请理由。";
+    return;
+  }
   submitting.value = true;
+  reservationError.value = "";
+  const request = detailRequest;
+  let failureMessage = "";
   try {
     const selection = selectedSeatRange.value;
-    if (await reserve(selectedSpace.value.id, selection?.date ?? date.value,
-      selection?.start ?? chosenHour.value!, selection?.end)) {
+    const completed = await reserve(selectedSpace.value.id, selection?.date ?? date.value,
+      selection?.start ?? chosenHour.value!, selection?.end, (message) => {
+        failureMessage = message;
+      }, selectedSpace.value.kind === "CLASSROOM" ? applicationReason.value.trim() : undefined);
+    if (completed) {
       detailDialog.value?.close();
       await router.push("/bookings");
+    } else if (request === detailRequest && detailDialog.value?.open) {
+      reservationError.value = failureMessage || "预约提交未完成，请重试。";
+      await nextTick();
+      const feedback = reservationFeedback.value;
+      if (detailDialog.value?.open && feedback && !feedback.open) feedback.showModal();
     }
   } finally {
     submitting.value = false;
@@ -401,10 +439,24 @@ function freeLabel(space: Space) {
               ><AppIcon
                 :name="space.disabled ? 'settings' : 'clock'"
                 :size="14"
-              />{{ freeLabel(space) }}</span
-            ><button @click="openDetail(space)">
-              查看时段<AppIcon name="arrow" :size="16" />
-            </button>
+              />{{ freeLabel(space) }}</span>
+            <div class="resource-card-actions">
+              <button
+                v-if="!isDemo && !isAdmin"
+                type="button"
+                class="resource-favorite"
+                :aria-label="`收藏 ${space.name}`"
+                :aria-pressed="favorites.includes(space.id)"
+                :disabled="saving"
+                @click="favorite(space.id)"
+              >
+                <AppIcon name="star" :size="15" />
+                {{ favorites.includes(space.id) ? "已收藏" : "收藏" }}
+              </button>
+              <button type="button" @click="openDetail(space)">
+                查看时段<AppIcon name="arrow" :size="16" />
+              </button>
+            </div>
           </div>
         </div>
       </article>
@@ -435,38 +487,25 @@ function freeLabel(space: Space) {
       }
     "
   >
-    <template v-if="selectedSpace"
-      ><div class="modal-heading">
-        <div>
-          <span class="eyebrow">{{
-            isDemo ? "SPACE DETAILS · 演示场地" : "SPACE DETAILS · 场地详情"
-          }}</span>
-          <h2 id="detail-title">{{ selectedSpace.name }}</h2>
-          <button v-if="!isDemo && !isAdmin" class="button secondary" :disabled="saving"
-            :aria-pressed="favorites.includes(selectedSpace.id)" @click="favorite(selectedSpace.id)">
-            {{favorites.includes(selectedSpace.id)?"取消收藏":"收藏场地"}}
-          </button>
-          <p class="muted">
-            {{ selectedSpace.location }} ·
-            {{
-              selectedSpace.capacity
-                ? `${selectedSpace.capacity} 人`
-                : selectedSpace.code
-            }}
-            {{
-              selectedSpace.kind === "LIBRARY_SEAT" ? "独立座位" : "使用空间"
-            }}
-          </p>
-        </div>
-        <button
-          class="icon-button"
-          aria-label="关闭详情"
-          @click="detailDialog?.close()"
-        >
+    <div v-if="selectedSpace" class="modal-heading space-detail-heading">
+      <div class="space-detail-title">
+        <h2 id="detail-title">{{ selectedSpace.name }}</h2>
+        <p v-if="selectedSpace.location || selectedSpace.code" class="muted">
+          {{ [selectedSpace.location, selectedSpace.code].filter(Boolean).join(" · ") }}
+        </p>
+      </div>
+      <div class="space-detail-tools">
+        <button v-if="!isDemo && !isAdmin" type="button" class="button secondary"
+          :disabled="saving" :aria-pressed="favorites.includes(selectedSpace.id)" aria-label="收藏场地"
+          @click="favorite(selectedSpace.id)">
+          <AppIcon name="star" :size="16" />
+          {{ favorites.includes(selectedSpace.id) ? "已收藏" : "收藏" }}
+        </button>
+        <button type="button" class="icon-button" aria-label="关闭详情" @click="detailDialog?.close()">
           <AppIcon name="close" />
         </button>
       </div>
-    </template>
+    </div>
     <p v-if="detailLoading" class="empty-state" role="status">正在读取场地时段…</p>
     <div v-else-if="detailError" class="empty-state" role="alert">
       <p>{{ detailError }}</p>
@@ -484,157 +523,180 @@ function freeLabel(space: Space) {
         </p>
       </template>
       <template v-else>
-      <div class="detail-date">
-        <label for="detail-date">查看日期</label
-        ><input
-          id="detail-date"
-          v-model="date"
-          class="input"
-          type="date"
-          :min="today"
-          :max="today"
-        /><span class="muted"
-          >{{
-            selectedSpace.close > selectedSpace.open ? "开放" : "当日未开放"
-          }}
-          {{
-            selectedSpace.close > selectedSpace.open
-              ? formatHour(selectedSpace.open)
-              : ""
-          }}
-          {{ selectedSpace.close > selectedSpace.open ? "—" : "" }}{{
-            selectedSpace.close > selectedSpace.open
-              ? formatHour(selectedSpace.close)
-              : ""
-          }}</span
-        >
-      </div>
-      <div class="timeline-heading">
-        <h3>当日占用一览</h3>
-        <span class="muted">{{ date }}</span>
-      </div>
-      <div class="timeline-track" aria-label="0时至24时时段占用">
-        <div
-          v-for="block in detailBlocks"
-          :key="`${block.style}-${block.id}`"
-          class="time-segment"
-          :class="block.style"
-          :style="{
-            left: `${(block.start / 24) * 100}%`,
-            width: `${((block.end - block.start) / 24) * 100}%`,
-          }"
-          :title="`${block.label} ${formatHour(block.start)}—${formatHour(block.end)}`"
-        >
-          <span>{{ block.label }}</span>
-        </div>
-        <div v-if="selectedSpace.disabled" class="maintenance all-day-block">
-          全天维护中
-        </div>
-      </div>
-      <div class="timeline-ticks">
-        <span v-for="hour in [0, 4, 8, 12, 16, 20, 24]" :key="hour">{{
-          formatHour(hour)
-        }}</span>
-      </div>
-      <div class="timeline-legend">
-        <span><i class="legend-dot free" />空闲</span
-        ><span><i class="legend-dot teaching" />教学</span
-        ><span><i class="legend-dot reserved" />系统预约</span
-        ><span><i class="legend-dot external" />外部占用</span
-        ><span><i class="legend-dot maintenance" />停用维护</span>
-      </div>
-      <p v-if="availableRanges.length" class="available-ranges">
-        可约区间：{{
-          availableRanges
-            .map((r) => `${formatHour(r.start)}—${formatHour(r.end)}`)
-            .join("、")
-        }}
-      </p>
-      <p v-else class="inline-note">该资源当天暂无可约时段。</p>
-      <RouterLink
-        v-if="!isDemo && !selectedSpace.disabled && !isAdmin"
-        class="button secondary"
-        :to="`/resources/${selectedSpace.id}/reserve`"
-        @click="detailDialog?.close()"
-        >自选预约时段<AppIcon name="arrow" :size="16"
-      /></RouterLink>
-      <button
-        v-if="
-          !isAdmin &&
-          (selectedSpace.kind === 'SPORTS' ||
-            selectedSpace.kind === 'CLASSROOM')
-        "
-        class="button secondary"
-        :disabled="isDemo"
-        @click="
-          detailDialog?.close();
-          placeCode?.open(
-            selectedSpace.id,
-            selectedSpace.name,
-            selectedSpace.location,
-          );
-        "
-      >
-        查看地点二维码
-      </button>
-      <p v-if="isAdmin" class="inline-note">
-        管理员账号仅可维护资源与课表，不能创建预约。
-      </p>
-      <template v-if="!isAdmin && !selectedSeatRange">
-        <h3 class="slot-heading">
-          选择一个快捷时段
-          <small>{{
-            isDemo
-              ? "按 1 小时展示，仅用于交互演示"
-              : "快捷预约 1 小时；也可使用完整预约表单"
-          }}</small>
-        </h3>
-        <div class="slot-grid">
-          <button
-            v-for="slot in selectedSlots"
-            :key="slot.start"
-            :disabled="!slot.available"
-            :aria-pressed="chosenHour === slot.start"
-            :class="{ chosen: chosenHour === slot.start }"
-            @click="chosenHour = slot.start"
-          >
-            <strong
-              >{{ formatHour(slot.start) }}—{{ formatHour(slot.end) }}</strong
-            ><span>{{ slot.reason }}</span>
+        <section class="space-detail-section" aria-labelledby="space-detail-timeline">
+          <div class="space-detail-row">
+            <h3 id="space-detail-timeline">今日时段</h3>
+            <time class="muted" :datetime="date">{{ date }}</time>
+          </div>
+          <BookingTimeline :date="date" :now="now" :available="timelineAvailability"
+            :blocks="detailBlocks" :selected="quickSelection" :disabled="selectedSpace.disabled" />
+        </section>
+
+        <div v-if="isAdmin && !isDemo && (selectedSpace.kind === 'SPORTS' || selectedSpace.kind === 'CLASSROOM')"
+          class="space-detail-admin-action">
+          <button type="button" class="button secondary"
+            @click="detailDialog?.close(); placeCode?.open(selectedSpace.id, selectedSpace.name, selectedSpace.location)">
+            生成现场签到码
           </button>
         </div>
+
+        <section v-if="!isAdmin" class="space-detail-section space-detail-quick" aria-labelledby="space-detail-quick">
+          <div class="space-detail-row">
+            <h3 id="space-detail-quick">快捷预约 <small class="muted">1 小时</small></h3>
+            <RouterLink v-if="!isDemo && !selectedSpace.disabled" class="button secondary"
+              :to="`/resources/${selectedSpace.id}/reserve`" @click="detailDialog?.close()">
+              自选时段 <AppIcon name="arrow" :size="16" />
+            </RouterLink>
+          </div>
+          <p v-if="selectedSpace.kind === 'SPORTS'" class="muted">单次最多 90 分钟，同场地预约间隔至少 10 分钟。</p>
+          <label v-if="needsApplicationReason" class="application-reason">
+            教室申请理由 <span class="muted">必填，最多 100 字</span>
+            <textarea v-model="applicationReason" rows="3" maxlength="200" required
+              :disabled="submitting" placeholder="说明预约教室的用途" />
+            <small class="muted">{{ Array.from(applicationReason).length }} / 100</small>
+          </label>
+          <div v-if="quickSlots.length" class="slot-grid">
+            <button v-for="slot in quickSlots" :key="slot.start" type="button"
+              :disabled="submitting" :aria-pressed="quickSelection?.start === slot.start"
+              :class="{ chosen: quickSelection?.start === slot.start }" @click="chosenHour = slot.start">
+              <strong>{{ formatHour(slot.start) }}—{{ formatHour(slot.end) }}</strong>
+            </button>
+          </div>
+          <p v-else class="muted">今天暂无可约的整点时段。</p>
+        </section>
       </template>
-      </template>
-      <div class="rule-box">
-        <AppIcon name="shield" :size="18" />
-        <div>
-          <strong>使用规则</strong>
-          <p v-for="rule in rules[selectedSpace.kind]" :key="rule">
-            {{ rule }}
-          </p>
-        </div>
-      </div>
       <div v-if="!isAdmin" class="modal-actions">
-        <span class="muted">{{
-          isDemo
-            ? "仅创建本地演示记录，不向后端提交。"
-            : "提交后由后端再次校验身份、开放与预约冲突。"
-        }}</span
-        ><button
+        <button
           class="button primary"
-          :disabled="!chosenSlotAvailable || submitting || !state.ready"
+          :disabled="!chosenSlotAvailable || submitting || !state.ready || !validApplicationReason"
           @click="makeReservation"
         >
-          {{ submitting ? "提交中…" : isDemo ? "模拟预约" : "提交预约" }}
+          {{ submitting ? "提交中…" : isDemo ? "模拟预约" : selectedSpace.kind === "CLASSROOM" ? "提交审批" : "提交预约" }}
           <AppIcon name="arrow" :size="16" />
         </button>
       </div>
     </template>
   </dialog>
-  <PlaceCodeDialog ref="placeCode" />
+  <dialog ref="reservationFeedback" class="modal reservation-feedback" role="alertdialog"
+    aria-labelledby="reservation-feedback-title" aria-describedby="reservation-feedback-message"
+    @close="reservationError = ''"
+  >
+    <h2 id="reservation-feedback-title">预约提交提示</h2>
+    <p id="reservation-feedback-message">{{ reservationError }}</p>
+    <div class="modal-actions">
+      <button type="button" class="button primary" autofocus @click="reservationFeedback?.close()">
+        知道了
+      </button>
+    </div>
+  </dialog>
+  <PlaceCodeDialog v-if="isAdmin && !isDemo" ref="placeCode" />
 </template>
 
 <style scoped>
+.reservation-feedback {
+  width: min(440px, calc(100% - 32px));
+}
+.reservation-feedback h2 {
+  margin: 0;
+  font-size: 22px;
+}
+.reservation-feedback p {
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.space-detail-heading h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.space-detail-title {
+  flex: 1;
+  min-width: 0;
+}
+.space-detail-title p {
+  margin: 5px 0 0;
+  overflow-wrap: anywhere;
+}
+.space-detail-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.space-detail-section {
+  display: grid;
+  gap: 10px;
+}
+.space-detail-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+}
+.space-detail-row h3,
+.space-detail-section > p {
+  margin: 0;
+}
+.space-detail-row small {
+  margin-inline-start: 6px;
+  font-weight: normal;
+}
+.space-detail-quick,
+.space-detail-admin-action {
+  margin-top: 20px;
+}
+.space-detail-quick .slot-grid {
+  margin: 0;
+}
+.space-detail-quick .slot-grid button {
+  min-height: 44px;
+  padding: 8px;
+}
+.application-reason {
+  display: grid;
+  gap: 6px;
+  color: var(--text);
+}
+.application-reason textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+@media (max-width: 520px) {
+  .space-detail-heading {
+    flex-wrap: wrap;
+  }
+  .space-detail-title {
+    flex-basis: 100%;
+  }
+  .space-detail-tools {
+    margin-inline-start: auto;
+  }
+}
+.resource-bottom, .resource-card-actions {
+  flex-wrap: wrap;
+}
+.resource-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-inline-start: auto;
+}
+.resource-card-actions button {
+  color: var(--text);
+  white-space: nowrap;
+}
+.resource-card-actions button:hover,
+.resource-card-actions .resource-favorite[aria-pressed="true"] {
+  color: var(--accent);
+}
+.resource-favorite[aria-pressed="true"] svg {
+  fill: currentColor;
+}
 .space-heading { margin: 0; font-size: clamp(22px, 2.4vw, 28px); line-height: 1.3; font-weight: 600; }
 
 .sub-filters {

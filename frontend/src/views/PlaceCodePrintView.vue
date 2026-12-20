@@ -148,13 +148,9 @@ function print() {
 </script>
 
 <template>
-  <section class="page-intro no-print">
-    <span class="eyebrow">ADMIN / 地点码</span>
-    <h1>批量打印地点码<span class="heading-note">教室与体育场地</span></h1>
-    <p>勾选资源后生成二维码打印页，二维码只包含地点链接，不含账户信息。</p>
-  </section>
+  <h1 class="admin-page-title no-print">地点码打印</h1>
 
-  <div class="panel no-print">
+  <div class="panel no-print place-code-panel place-code-toolbar">
     <div class="inline-actions">
       <button class="button secondary" type="button" @click="selectAll">
         全选
@@ -188,7 +184,7 @@ function print() {
     <p v-if="error" class="error-message" role="alert">{{ error }}</p>
   </div>
 
-  <div class="panel no-print">
+  <div class="panel no-print place-code-panel">
     <h2>选择资源</h2>
     <p v-if="loading" class="muted" role="status">正在读取资源…</p>
     <ul v-else class="resource-list">
@@ -199,8 +195,10 @@ function print() {
             :checked="isSelected(item.id)"
             @change="toggle(item.id)"
           />
-          <span class="name">{{ item.name }}</span>
-          <span class="meta">{{ item.location }} · {{ item.code }}</span>
+          <span class="resource-text">
+            <span class="name">{{ item.name }}</span>
+            <span class="meta">{{ item.location }} · {{ item.code }}</span>
+          </span>
           <span v-if="item.disabled" class="tag">已停用</span>
         </label>
       </li>
@@ -223,6 +221,18 @@ function print() {
 </template>
 
 <style scoped>
+.place-code-panel {
+  padding: clamp(16px, 2vw, 24px);
+}
+.place-code-toolbar {
+  margin-bottom: 16px;
+}
+.place-code-toolbar .error-message {
+  margin: 12px 0 0;
+}
+.place-code-panel h2 {
+  margin: 0;
+}
 .inline-actions {
   display: flex;
   flex-wrap: wrap;
@@ -234,17 +244,29 @@ function print() {
   margin: 12px 0 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 10px;
 }
 .resource-item {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
+  padding: 10px 12px;
+  height: 100%;
   border: 1px solid var(--border);
   border-radius: 10px;
   cursor: pointer;
+}
+.resource-item input,
+.resource-item .tag {
+  flex-shrink: 0;
+}
+.resource-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 3px;
+  overflow-wrap: anywhere;
 }
 .resource-item .name {
   font-weight: 600;

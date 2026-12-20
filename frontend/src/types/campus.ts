@@ -2,7 +2,7 @@
 export type SpaceKind =
   "LIBRARY_SEAT" | "CLASSROOM" | "SPORTS" | "DISCUSSION_ROOM";
 export type BookingState =
-  "RESERVED" | "CHECKED_IN" | "COMPLETED" | "CANCELLED";
+  "PENDING_APPROVAL" | "RESERVED" | "CHECKED_IN" | "COMPLETED" | "CANCELLED";
 export interface Space {
   id: string;
   name: string;
@@ -36,6 +36,9 @@ export interface Booking {
   start: number;
   end: number;
   state: BookingState;
+  createdAt?: string;
+  applicationReason?: string | null;
+  reviewReason?: string | null;
   startTime?: string;
   endTime?: string;
   arrivalDeadline?: string | null;

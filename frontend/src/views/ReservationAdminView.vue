@@ -9,12 +9,20 @@ import { formatDateTime } from "../utils/presentation";
 import { cancelReasonLabel } from "../utils/presentation";
 import { checkInDeadline } from "../utils/attendancePresentation";
 import StatusBadge from "../components/StatusBadge.vue";
-import type { AdminReservation } from "../types/api";
+import type { AdminReservation, ReservationCategory } from "../types/api";
 
 const { state, isDemo } = useCampus();
+const categories: { value: ReservationCategory; label: string }[] = [
+  { value: "LIBRARY", label: "图书馆" },
+  { value: "CLASSROOM", label: "教室" },
+  { value: "SPORTS", label: "体育场所" },
+];
+const category = ref<ReservationCategory>("LIBRARY");
 const location = ref("");
 const date = ref("");
 const status = ref("");
+const activeFilters = ref({ location: "", date: "", status: "" });
+const classroom = computed(() => category.value === "CLASSROOM");
 const page = ref(1);
 const pageSize = 10;
 const total = ref(0);
@@ -23,6 +31,45 @@ const loadError = ref("");
 const rows = ref<AdminReservation[]>([]);
 const exporting = ref(false);
 const exportError = ref("");
+const reviewDialog = ref<HTMLDialogElement | null>(null);
+const reviewRow = ref<AdminReservation | null>(null);
+const approving = ref(false);
+const reason = ref("");
+const reviewing = ref(false);
+const reviewError = ref("");
+const reviewMessage = ref("");
+
+function openReview(row: AdminReservation, approved: boolean) {
+  reviewRow.value = row;
+  approving.value = approved;
+  reason.value = "";
+  reviewError.value = "";
+  reviewMessage.value = "";
+  reviewDialog.value?.showModal();
+}
+
+async function submitReview() {
+  const row = reviewRow.value;
+  if (!row || reviewing.value) return;
+  const explanation = reason.value.trim();
+  if (!approving.value && !explanation) {
+    reviewError.value = "请输入驳回理由。";
+    return;
+  }
+  reviewing.value = true;
+  reviewError.value = "";
+  try {
+    await reservationsApi.review(row.reservationId, approving.value, explanation || undefined);
+    reviewDialog.value?.close();
+    reviewMessage.value = approving.value ? "已通过教室预约。" : "已驳回预约，申请人可查看理由。";
+    await refresh();
+    if (page.value > totalPages.value) page.value = totalPages.value;
+  } catch (error) {
+    reviewError.value = errorMessage(error);
+  } finally {
+    reviewing.value = false;
+  }
+}
 
 async function exportRows(format: "xlsx" | "csv") {
   if (isDemo) {
@@ -37,9 +84,8 @@ async function exportRows(format: "xlsx" | "csv") {
   exportError.value = "";
   try {
     await exportsApi.reservations(format, {
-      location: location.value,
-      date: date.value,
-      status: status.value,
+      category: category.value,
+      ...activeFilters.value,
     });
   } catch (exception) {
     exportError.value = errorMessage(exception);
@@ -48,13 +94,14 @@ async function exportRows(format: "xlsx" | "csv") {
   }
 }
 
-const statusOptions = [
+const statusOptions = computed(() => [
   { value: "", label: "全部状态" },
+  ...(classroom.value ? [{ value: "PENDING_APPROVAL", label: "待审批" }] : []),
   { value: "RESERVED", label: "已预约" },
   { value: "CHECKED_IN", label: "使用中" },
   { value: "COMPLETED", label: "已完成" },
   { value: "CANCELLED", label: "已取消" },
-];
+]);
 const totalPages = computed(() =>
   Math.max(1, Math.ceil(total.value / pageSize)),
 );
@@ -65,11 +112,14 @@ function demoRows(): AdminReservation[] {
       const space = state.resources.find(
         (item) => item.id === booking.resourceId,
       );
-      return (
-        (!location.value || space?.location.includes(location.value)) &&
-        (!date.value || booking.date.startsWith(date.value)) &&
-        (!status.value || booking.state === status.value)
-      );
+      if (!space) return false;
+      const spaceCategory = space.kind === "CLASSROOM" || space.kind === "SPORTS"
+        ? space.kind : "LIBRARY";
+      const filters = activeFilters.value;
+      return spaceCategory === category.value &&
+        (!filters.location || space.location.includes(filters.location)) &&
+        (!filters.date || booking.date === filters.date) &&
+        (!filters.status || booking.state === filters.status);
     })
     .map((booking) => {
       const space = state.resources.find(
@@ -90,6 +140,8 @@ function demoRows(): AdminReservation[] {
         createdAt: booking.startTime ?? `${booking.date}T00:00:00+08:00`,
         arrivalDeadline: booking.arrivalDeadline ?? null,
         cancelReason: booking.cancelReason ?? null,
+        applicationReason: booking.applicationReason ?? null,
+        reviewReason: booking.reviewReason ?? null,
       };
     });
 }
@@ -107,9 +159,8 @@ async function refresh() {
   loadError.value = "";
   try {
     const data = await reservationsApi.adminList({
-      location: location.value || undefined,
-      date: date.value || undefined,
-      status: status.value || undefined,
+      category: category.value,
+      ...activeFilters.value,
       page: page.value,
       size: pageSize,
     });
@@ -127,8 +178,17 @@ async function refresh() {
 }
 
 function applyFilters() {
+  activeFilters.value = { location: location.value.trim(), date: date.value, status: status.value };
+  exportError.value = "";
   if (page.value === 1) void refresh();
   else page.value = 1;
+}
+function selectCategory(next: ReservationCategory) {
+  if (next === category.value) return;
+  category.value = next;
+  if (next !== "CLASSROOM" && status.value === "PENDING_APPROVAL") status.value = "";
+  reviewMessage.value = "";
+  applyFilters();
 }
 function resetFilters() {
   location.value = "";
@@ -145,20 +205,21 @@ onMounted(refresh);
 </script>
 
 <template>
-  <section class="page-intro">
-    <span class="eyebrow">ADMIN / 预约查询</span>
-    <h1>预约总览<span class="heading-note">管理员历史与实时预约。</span></h1>
-    <p>按地点、日期与状态筛选全校预约，用于核对与统计。</p>
-  </section>
+  <h1 class="admin-page-title">预约总览</h1>
+  <div class="category-tabs reservation-categories" role="group" aria-label="场地分类">
+    <button v-for="item in categories" :key="item.value" type="button"
+      :class="{ active: category === item.value }"
+      :aria-pressed="category === item.value" @click="selectCategory(item.value)"
+    >{{ item.label }}</button>
+  </div>
 
-  <div class="panel">
+  <form class="panel reservation-search" @submit.prevent="applyFilters">
     <div class="form-columns">
       <label class="form-field"
         >地点<input
           v-model="location"
           class="input"
-          placeholder="例如：图书馆 / 体育馆"
-          @keyup.enter="applyFilters"
+          placeholder="输入地点"
       /></label>
       <label class="form-field"
         >日期<input v-model="date" class="input" type="date"
@@ -176,13 +237,14 @@ onMounted(refresh);
       >
     </div>
     <div class="inline-actions">
-      <button class="button" :disabled="loading" @click="applyFilters">
+      <button type="submit" class="button primary" :disabled="loading">
         查询
       </button>
-      <button class="button secondary" :disabled="loading" @click="resetFilters">
+      <button type="button" class="button secondary" :disabled="loading" @click="resetFilters">
         重置
       </button>
       <button
+        type="button"
         class="button secondary"
         :disabled="exporting || loading"
         @click="exportRows('xlsx')"
@@ -190,6 +252,7 @@ onMounted(refresh);
         {{ exporting ? "导出中…" : "导出 Excel" }}
       </button>
       <button
+        type="button"
         class="button secondary"
         :disabled="exporting || loading"
         @click="exportRows('csv')"
@@ -201,13 +264,14 @@ onMounted(refresh);
       }}</span>
       <span v-if="!loading && !loadError" class="count-pill">{{ total }} 条记录</span>
     </div>
-  </div>
+  </form>
 
+  <p v-if="reviewMessage" class="muted" role="status">{{ reviewMessage }}</p>
   <div v-if="loading" class="panel empty-state" role="status">正在读取预约记录…</div>
   <p v-else-if="loadError" class="error-message" role="alert">{{ loadError }}</p>
   <p v-else-if="!rows.length" class="panel empty-state">当前筛选没有预约记录。</p>
-  <div v-else class="table-wrap" role="region" aria-label="管理预约列表" tabindex="0">
-    <table class="table">
+  <div v-else class="table-wrap panel" role="region" aria-label="管理预约列表" tabindex="0">
+    <table class="schedule-table">
       <thead>
         <tr>
           <th>预约编号</th>
@@ -219,6 +283,7 @@ onMounted(refresh);
           <th>说明 / 截止时间</th>
 
           <th>创建时间</th>
+          <th v-if="!isDemo && classroom">审批操作</th>
         </tr>
       </thead>
       <tbody>
@@ -247,9 +312,12 @@ onMounted(refresh);
           </td>
 
           <td>
-            <span v-if="row.status === 'CANCELLED'" class="text-sm text-muted">
+            <span v-if="row.resourceType === 'CLASSROOM' && row.status === 'PENDING_APPROVAL'" class="text-sm text-muted">
+              申请理由：{{ row.applicationReason || "未记录" }}
+            </span>
+            <span v-else-if="row.status === 'CANCELLED'" class="text-sm text-muted">
               <!-- 因为徽章已经展示了原因，这里就不重复展示了，如果有更长的说明可以在这里加 -->
-              {{ cancelReasonLabel(row.cancelReason) ?? row.cancelReason ?? "未记录" }}
+              {{ row.reviewReason ?? cancelReasonLabel(row.cancelReason) ?? row.cancelReason ?? "未记录" }}
             </span>
             <span v-else-if="row.status === 'RESERVED' && checkInDeadline(row)" class="text-sm text-muted">
               最晚: {{ formatDateTime(checkInDeadline(row)!) }}
@@ -261,6 +329,13 @@ onMounted(refresh);
           </td>
 
           <td>{{ formatDateTime(row.createdAt) }}</td>
+          <td v-if="!isDemo && classroom">
+            <div v-if="row.resourceType === 'CLASSROOM' && row.status === 'PENDING_APPROVAL'" class="inline-actions">
+              <button class="button secondary" @click="openReview(row, true)">通过</button>
+              <button class="button secondary" @click="openReview(row, false)">驳回</button>
+            </div>
+            <span v-else class="muted">—</span>
+          </td>
         </tr>
       </tbody>
     </table>
@@ -279,4 +354,33 @@ onMounted(refresh);
       下一页
     </button>
   </div>
+  <dialog ref="reviewDialog" class="modal" aria-labelledby="review-title"
+    @cancel="reviewing && $event.preventDefault()">
+    <form @submit.prevent="submitReview">
+      <h2 id="review-title">{{ approving ? "通过教室预约" : "驳回教室预约" }}</h2>
+      <p v-if="reviewRow">{{ reviewRow.resourceName }} · #{{ reviewRow.reservationId }}</p>
+      <label v-if="!approving" class="form-field">
+        驳回理由
+        <textarea v-model="reason" class="input" rows="4" maxlength="500" required />
+      </label>
+      <p v-if="reviewError" class="error-message" role="alert">{{ reviewError }}</p>
+      <div class="modal-actions">
+        <button type="button" class="button secondary" :disabled="reviewing" @click="reviewDialog?.close()">返回</button>
+        <button type="submit" class="button primary" :disabled="reviewing">
+          {{ reviewing ? "提交中…" : approving ? "确认通过" : "确认驳回" }}
+        </button>
+      </div>
+    </form>
+  </dialog>
 </template>
+
+<style scoped>
+.reservation-categories { margin-bottom: 18px; }
+.reservation-search { padding: clamp(14px, 2vw, 24px); margin-bottom: 18px; }
+.reservation-search .form-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.reservation-search .inline-actions { flex-wrap: wrap; gap: 8px; }
+.schedule-table td small { display: block; }
+@media (max-width: 700px) {
+  .reservation-search .form-columns { grid-template-columns: 1fr; }
+}
+</style>

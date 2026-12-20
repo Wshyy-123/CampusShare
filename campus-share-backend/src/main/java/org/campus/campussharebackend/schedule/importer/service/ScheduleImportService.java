@@ -15,8 +15,10 @@ import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -32,6 +34,7 @@ import org.campus.campussharebackend.reservation.vo.CourseConflictDetails;
 import org.campus.campussharebackend.resource.entity.BlockRecord;
 import org.campus.campussharebackend.resource.entity.ResourceRecord;
 import org.campus.campussharebackend.resource.mapper.ResourceMapper;
+import org.campus.campussharebackend.schedule.TeachingNotes;
 import org.campus.campussharebackend.schedule.importer.dto.ImportConfig;
 import org.campus.campussharebackend.schedule.importer.dto.ImportPreviewRequest;
 import org.campus.campussharebackend.schedule.importer.dto.ImportRow;
@@ -45,6 +48,7 @@ import org.campus.campussharebackend.schedule.importer.vo.ImportPreviewVO;
 import org.campus.campussharebackend.schedule.mapper.ScheduleRepository;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -80,22 +84,24 @@ public class ScheduleImportService {
         for (long resourceId : resourceIds(input.rows())) {
             found.put(resourceId, resources.findById(resourceId));
         }
-        List<ImportItemVO> items = new ArrayList<>();
-        for (var row : input.rows()) {
-            try {
-                for (var slot : expand(input, row, found)) {
-                    var blocks = resources.listBlocksForDate(slot.resourceId(), slot.startAt(), slot.endAt());
-                    var reservations = lifecycle.findAffected(slot.resourceId(), slot.startAt(), slot.endAt());
-                    items.add(previewItem(slot, assess(slot, blocks, reservations, TimeFormats.now(clock))));
-                }
-            } catch (ImportException exception) {
-                items.add(errorItem(row, exception));
-            }
+        var expanded = expandBatch(input, found);
+        var replacement = expanded.errors().isEmpty() ? replacementFor(expanded.slots()) : Replacement.empty();
+        var items = new ArrayList<>(expanded.errors());
+        var now = TimeFormats.now(clock);
+        for (var slot : expanded.slots()) {
+            var reservations = lifecycle.findAffected(slot.resourceId(), slot.startAt(), slot.endAt());
+            var existing = replacement.reused().get(slot.key());
+            int cancellations = (int) reservations.stream().filter(booking -> canCancel(booking, now)).count();
+            String code = cancellations > 0 ? "WILL_CANCEL"
+                    : !reservations.isEmpty() ? "RESERVATION_PROTECTED"
+                    : existing != null ? "ALREADY_IMPORTED" : "READY";
+            items.add(item(slot, "READY", code, bookingSummary(cancellations, reservations.size() - cancellations, true),
+                    existing, affected(reservations, now, false)));
         }
-        return ImportPreviewVO.of(items);
+        return ImportPreviewVO.of(inFileOrder(items), replacement.removed().size());
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ImportConfirmResultVO confirm(ImportPreviewRequest request) {
         var admin = requireAdmin();
         var input = normalize(request);
@@ -103,30 +109,44 @@ public class ScheduleImportService {
         if (key != null && !key.matches("[A-Za-z0-9._:-]{1,100}")) {
             throw new BusinessException(400, "INVALID_ARGUMENT", "clientRequestId 格式不合法");
         }
+        // All complete timetable replacements share one catalog lock, including disjoint files.
+        if (!Integer.valueOf(1).equals(resources.lockCatalog())) {
+            throw new IllegalStateException("Missing resource catalog lock");
+        }
         ImportBatchRecord batch = claimBatch(input, admin, key);
         if (batch.getResultJson() != null) {
             return readResult(batch.getResultJson());
         }
 
-        // 多资源按编号升序获取同一套资源行锁，之后才读取占用和预约的当前状态。
+        // 老课表中本次省略的资源也必须加锁。预约和时段维护共用资源行锁。
+        var lockedIds = new TreeSet<>(resourceIds(input.rows()));
+        lockedIds.addAll(schedules.importedTeachingResourceIds());
         Map<Long, ResourceRecord> locked = new HashMap<>();
-        for (long resourceId : resourceIds(input.rows())) {
+        for (long resourceId : lockedIds) {
             locked.put(resourceId, resources.lockById(resourceId));
         }
 
-        List<ImportItemVO> items = new ArrayList<>();
+        var expanded = expandBatch(input, locked);
+        var items = new ArrayList<>(expanded.errors());
         String requestId = RequestIdContext.get();
-        for (var row : input.rows()) {
-            try {
-                for (var slot : expand(input, row, locked)) {
-                    items.add(confirmItem(slot, batch, requestId));
-                }
-            } catch (ImportException exception) {
-                items.add(errorItem(row, exception));
+        int replacedCount = 0;
+        if (expanded.errors().isEmpty()) {
+            var replacement = replacementFor(expanded.slots());
+            var now = TimeFormats.now(clock);
+            for (var block : replacement.removed()) {
+                removeTeaching(block, batch, now, requestId);
+            }
+            replacedCount = replacement.removed().size();
+            for (var slot : expanded.slots()) {
+                items.add(confirmItem(slot, batch, requestId, replacement.reused()));
+            }
+        } else {
+            for (var slot : expanded.slots()) {
+                items.add(item(slot, "PENDING", "BATCH_INVALID", "请修正文件中的错误后重新导入", null, List.of()));
             }
         }
 
-        var result = ImportConfirmResultVO.of(batch.getId(), items);
+        var result = ImportConfirmResultVO.of(batch.getId(), inFileOrder(items), replacedCount);
         batch.setSuccessCount(result.successCount());
         batch.setErrorCount(result.errorCount());
         batch.setPendingCount(result.pendingCount());
@@ -176,36 +196,37 @@ public class ScheduleImportService {
         return stored;
     }
 
-    private ImportItemVO confirmItem(ExpandedSlot slot, ImportBatchRecord batch, String requestId) {
-        var blocks = resources.lockBlocks(slot.resourceId(), slot.startAt(), slot.endAt());
+    private ImportItemVO confirmItem(ExpandedSlot slot, ImportBatchRecord batch, String requestId,
+                                     Map<TeachingKey, BlockRecord> installed) {
         var reservations = lifecycle.lockAffected(slot.resourceId(), slot.startAt(), slot.endAt());
         var now = TimeFormats.now(clock);
-        var decision = assess(slot, blocks, reservations, now);
-        if (decision.pending()) return previewItem(slot, decision);
-
-        BlockRecord existing = decision.existing();
-        long scheduleId = existing == null ? writeTeaching(slot, batch, now, requestId) : existing.getId();
+        var block = installed.get(slot.key());
+        boolean reused = block != null;
+        if (!reused) {
+            block = writeTeaching(slot, batch, now, requestId);
+            installed.put(slot.key(), block);
+        }
+        int cancellations = 0;
         for (var reservation : reservations) {
+            if (!canCancel(reservation, now)) continue;
             if (lifecycle.cancel(reservation.id(), COURSE_CONFLICT, now) != 1) {
                 throw new IllegalStateException("Could not cancel locked course conflict");
             }
+            cancellations++;
             var details = new CourseConflictDetails(Long.toString(slot.resourceId()), slot.resourceName(),
                     TimeFormats.format(reservation.startAt()), TimeFormats.format(reservation.endAt()),
-                    TimeFormats.format(slot.startAt()), TimeFormats.format(slot.endAt()), Long.toString(scheduleId),
+                    TimeFormats.format(slot.startAt()), TimeFormats.format(slot.endAt()), Long.toString(block.getId()),
                     Long.toString(batch.getId()), batch.getFileName(), batch.getImportType(), slot.rowNumber(),
                     slot.sourceText(), slot.note());
             lifecycle.insertCourseConflictEvent(reservation.id(), batch.getOperatorId(), now, requestId, writeJson(details));
         }
-        if (existing != null) {
-            return item(slot, "SUCCESS", "ALREADY_IMPORTED", "已存在相同课程占用，复用原记录", scheduleId,
-                    existing.getSourceBatchId(), reservations, true);
-        }
-        String reason = reservations.isEmpty() ? "教学占用已生效"
-                : "教学占用已生效，已取消 " + reservations.size() + " 条冲突预约";
-        return item(slot, "SUCCESS", "IMPORTED", reason, scheduleId, batch.getId(), reservations, true);
+        String reason = reused ? "已复用相同的教学占用" : "教学占用已生效";
+        String summary = bookingSummary(cancellations, reservations.size() - cancellations, false);
+        return item(slot, "SUCCESS", reused ? "ALREADY_IMPORTED" : "IMPORTED",
+                summary == null ? reason : reason + "。" + summary, block, affected(reservations, now, true));
     }
 
-    private long writeTeaching(ExpandedSlot slot, ImportBatchRecord batch, LocalDateTime now, String requestId) {
+    private BlockRecord writeTeaching(ExpandedSlot slot, ImportBatchRecord batch, LocalDateTime now, String requestId) {
         var block = new BlockRecord();
         block.setResourceId(slot.resourceId());
         block.setBlockType("TEACHING");
@@ -222,54 +243,108 @@ public class ScheduleImportService {
                 "batchId", Long.toString(batch.getId()), "fileName", batch.getFileName(), "rowNumber", slot.rowNumber()));
         schedules.audit(slot.resourceId(), "TEACHING", block.getId(), "CREATE", batch.getOperatorId(),
                 now, requestId, null, audit);
-        return block.getId();
+        return block;
     }
 
-    private Decision assess(ExpandedSlot slot, List<BlockRecord> blocks, List<Reservation> reservations, LocalDateTime now) {
-        if (reservations.stream().anyMatch(booking -> !"RESERVED".equals(booking.status())
-                || booking.checkInAt() != null || !booking.startAt().isAfter(now))) {
-            return new Decision("RESERVATION_PROTECTED", "与已开始或已确认到场的预约冲突，请人工处理", true, null, reservations);
+    private void removeTeaching(BlockRecord block, ImportBatchRecord batch, LocalDateTime now, String requestId) {
+        if (schedules.deleteTeachingBlock(block.getId()) != 1) {
+            throw new IllegalStateException("Could not replace previous teaching block");
         }
-        BlockRecord existing = null;
-        for (var block : blocks) {
-            if (!"TEACHING".equals(block.getBlockType()) || !slot.startAt().equals(block.getStartAt())
-                    || !slot.endAt().equals(block.getEndAt())
-                    || !slot.note().equals(org.campus.campussharebackend.schedule.TeachingNotes.content(block.getReason(), block.getSourceBatchId()))) {
-                return new Decision("BLOCK_OVERLAP", "与已有教学、外部或停用占用重叠，请人工处理", true, null, reservations);
+        schedules.audit(block.getResourceId(), "TEACHING", block.getId(), "DELETE", batch.getOperatorId(),
+                now, requestId, writeJson(block), writeJson(Map.of("replacementBatchId", batch.getId().toString())));
+    }
+
+    private Replacement replacementFor(List<ExpandedSlot> slots) {
+        var keys = slots.stream().map(ExpandedSlot::key).collect(java.util.stream.Collectors.toSet());
+        var reused = new HashMap<TeachingKey, BlockRecord>();
+        var removed = new LinkedHashMap<Long, BlockRecord>();
+        for (var block : schedules.importedTeaching()) {
+            var key = new TeachingKey(block.getResourceId(), block.getStartAt(), block.getEndAt(),
+                    TeachingNotes.content(block.getReason(), block.getSourceBatchId()));
+            if (!keys.contains(key) || reused.putIfAbsent(key, block) != null) {
+                removed.put(block.getId(), block);
             }
-            if (existing == null) existing = block;
         }
-        if (existing != null) {
-            return new Decision("ALREADY_IMPORTED", "已存在相同课程占用，将复用原记录", false, existing, reservations);
+        for (var key : keys) {
+            for (var block : resources.listBlocksForDate(key.resourceId(), key.startAt(), key.endAt())) {
+                if ("TEACHING".equals(block.getBlockType()) && block.getSourceBatchId() == null) {
+                    removed.putIfAbsent(block.getId(), block);
+                }
+            }
         }
-        if (!reservations.isEmpty()) {
-            return new Decision("WILL_CANCEL", "将取消 " + reservations.size() + " 条尚未开始且未使用的预约",
-                    false, null, reservations);
-        }
-        return new Decision("READY", null, false, null, reservations);
+        return new Replacement(reused, List.copyOf(removed.values()));
     }
 
-    private ImportItemVO previewItem(ExpandedSlot slot, Decision decision) {
-        var existing = decision.existing();
-        return item(slot, decision.pending() ? "PENDING" : "READY", decision.code(), decision.reason(),
-                existing == null ? null : existing.getId(), existing == null ? null : existing.getSourceBatchId(),
-                decision.reservations(), false);
+    private static boolean canCancel(Reservation booking, LocalDateTime now) {
+        return ("RESERVED".equals(booking.status()) || "PENDING_APPROVAL".equals(booking.status()))
+                && booking.checkInAt() == null && booking.startAt().isAfter(now);
+    }
+
+    private static String bookingSummary(int cancellations, int protectedCount, boolean preview) {
+        var parts = new ArrayList<String>(2);
+        if (cancellations > 0) parts.add((preview ? "将取消 " : "已取消 ") + cancellations + " 条尚未开始且未签到的预约");
+        if (protectedCount > 0) parts.add("有 " + protectedCount + " 条已开始或已签到的预约需要人工协调");
+        return parts.isEmpty() ? null : String.join("。", parts);
+    }
+
+    private static List<AffectedReservationVO> affected(List<Reservation> reservations, LocalDateTime now, boolean confirmed) {
+        return reservations.stream().map(booking -> {
+            boolean cancellable = canCancel(booking, now);
+            return new AffectedReservationVO(Long.toString(booking.id()), TimeFormats.format(booking.startAt()),
+                    TimeFormats.format(booking.endAt()), confirmed && cancellable ? "CANCELLED" : booking.status(),
+                    !confirmed && cancellable);
+        }).toList();
     }
 
     private ImportItemVO item(ExpandedSlot slot, String status, String code, String reason, Long scheduleId,
-                              Long sourceBatchId, List<Reservation> reservations, boolean cancelled) {
-        var affected = reservations.stream().map(booking -> new AffectedReservationVO(Long.toString(booking.id()),
-                TimeFormats.format(booking.startAt()), TimeFormats.format(booking.endAt()),
-                cancelled ? "CANCELLED" : booking.status())).toList();
+                              Long sourceBatchId, List<AffectedReservationVO> affected) {
         return new ImportItemVO(slot.rowNumber(), Long.toString(slot.resourceId()), slot.resourceName(),
                 TimeFormats.format(slot.startAt()), TimeFormats.format(slot.endAt()), status, reason, slot.sourceText(),
                 code, slot.note(), scheduleId == null ? null : scheduleId.toString(),
                 sourceBatchId == null ? null : sourceBatchId.toString(), affected);
     }
 
+    private ImportItemVO item(ExpandedSlot slot, String status, String code, String reason, BlockRecord block,
+                              List<AffectedReservationVO> affected) {
+        return item(slot, status, code, reason, block == null ? null : block.getId(),
+                block == null ? null : block.getSourceBatchId(), affected);
+    }
+
     private ImportItemVO errorItem(ImportRow row, ImportException exception) {
         return new ImportItemVO(rowNumber(row), row == null ? null : row.resourceId(), null, null, null,
                 "ERROR", exception.getMessage(), null, "INVALID_ROW", null, null, null, List.of());
+    }
+
+    private ExpandedBatch expandBatch(ImportPreviewRequest input, Map<Long, ResourceRecord> resourcesById) {
+        var slots = new ArrayList<ExpandedSlot>();
+        var errors = new ArrayList<ImportItemVO>();
+        for (var row : input.rows()) {
+            try {
+                slots.addAll(expand(input, row, resourcesById));
+            } catch (ImportException exception) {
+                errors.add(errorItem(row, exception));
+            }
+        }
+        var sorted = slots.stream().sorted(Comparator.comparingLong(ExpandedSlot::resourceId)
+                .thenComparing(ExpandedSlot::startAt).thenComparing(ExpandedSlot::endAt)).toList();
+        var overlaps = new java.util.HashSet<TeachingKey>();
+        var seen = new java.util.HashSet<TeachingKey>();
+        ExpandedSlot previous = null;
+        for (var slot : sorted) {
+            if (!seen.add(slot.key())) continue;
+            if (previous != null && previous.resourceId() == slot.resourceId() && slot.startAt().isBefore(previous.endAt())) {
+                overlaps.add(slot.key());
+                errors.add(item(slot, "ERROR", "FILE_OVERLAP", "本文件内与第 " + previous.rowNumber() + " 行课程重叠",
+                        null, List.of()));
+                if (!slot.endAt().isAfter(previous.endAt())) continue;
+            }
+            previous = slot;
+        }
+        return new ExpandedBatch(slots.stream().filter(slot -> !overlaps.contains(slot.key())).toList(), errors);
+    }
+
+    private static List<ImportItemVO> inFileOrder(List<ImportItemVO> items) {
+        return items.stream().sorted(Comparator.comparingInt(ImportItemVO::rowNumber)).toList();
     }
 
     private List<ExpandedSlot> expand(ImportPreviewRequest request, ImportRow row, Map<Long, ResourceRecord> found)
@@ -382,20 +457,21 @@ public class ScheduleImportService {
     }
 
     private static String teachingReason(String note) {
-        return org.campus.campussharebackend.schedule.TeachingNotes.stored(note);
+        return TeachingNotes.stored(note);
     }
 
     private ImportPreviewRequest normalize(ImportPreviewRequest request) {
         if (request == null || !("DATE".equalsIgnoreCase(request.importType())
                 || "WEEKLY".equalsIgnoreCase(request.importType()))
-                || request.fileName() == null || request.fileName().isBlank()) {
-            throw new BusinessException(400, "INVALID_ARGUMENT", "请提供DATE/WEEKLY导入类型和源文件名");
+                || request.fileName() == null || request.fileName().isBlank()
+                || request.rows() == null || request.rows().isEmpty()) {
+            throw new BusinessException(400, "INVALID_ARGUMENT", "请提供导入类型、源文件名和至少一行课表记录");
         }
         String type = request.importType().toUpperCase(Locale.ROOT);
         String name = request.fileName().strip();
         if (name.codePointCount(0, name.length()) > 255) name = name.substring(0, name.offsetByCodePoints(0, 255));
         return new ImportPreviewRequest(type, name, "WEEKLY".equals(type) ? request.config() : null,
-                request.rows() == null ? List.of() : request.rows(), null);
+                request.rows(), null);
     }
 
     private String fingerprint(ImportPreviewRequest input) {
@@ -432,10 +508,21 @@ public class ScheduleImportService {
     }
 
     private record ExpandedSlot(int rowNumber, long resourceId, String resourceName,
-                                LocalDateTime startAt, LocalDateTime endAt, String note, String sourceText) {}
+                                LocalDateTime startAt, LocalDateTime endAt, String note, String sourceText) {
+        private TeachingKey key() {
+            return new TeachingKey(resourceId, startAt, endAt, note);
+        }
+    }
 
-    private record Decision(String code, String reason, boolean pending, BlockRecord existing,
-                            List<Reservation> reservations) {}
+    private record TeachingKey(long resourceId, LocalDateTime startAt, LocalDateTime endAt, String note) {}
+
+    private record ExpandedBatch(List<ExpandedSlot> slots, List<ImportItemVO> errors) {}
+
+    private record Replacement(Map<TeachingKey, BlockRecord> reused, List<BlockRecord> removed) {
+        private static Replacement empty() {
+            return new Replacement(Map.of(), List.of());
+        }
+    }
 
     private static class ImportException extends Exception {
         ImportException(String message) { super(message); }

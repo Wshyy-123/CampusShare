@@ -33,12 +33,6 @@ public class ReservationController {
         return ApiResponse.ok("OK", reservationService.dashboard());
     }
 
-    @org.springframework.web.bind.annotation.ExceptionHandler(org.campus.campussharebackend.reservation.service.OverlapWarning.class)
-    public ResponseEntity<ApiResponse<String>> overlap(org.campus.campussharebackend.reservation.service.OverlapWarning e) {
-        return ResponseEntity.status(409).body(new ApiResponse<>("PERSONAL_OVERLAP", e.getMessage(), e.token,
-                org.campus.campussharebackend.common.RequestIdContext.get()));
-    }
-
     @PostMapping
     public ResponseEntity<ApiResponse<ReservationVO>> create(
             @Valid @RequestBody CreateReservationRequest request) {

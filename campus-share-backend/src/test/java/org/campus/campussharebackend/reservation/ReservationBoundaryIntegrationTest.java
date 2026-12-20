@@ -54,9 +54,10 @@ class ReservationBoundaryIntegrationTest extends BookingClockTestBase {
         mockMvc.perform(get("/api/v1/resources/201/availability").param("date", tomorrowAt(8, 0).toLocalDate().toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.availablePeriods.length()").value(3))
-                .andExpect(jsonPath("$.data.availablePeriods[0].endTime").value(iso(tomorrowAt(10, 0))))
-                .andExpect(jsonPath("$.data.availablePeriods[1].startTime").value(iso(tomorrowAt(12, 0))))
-                .andExpect(jsonPath("$.data.availablePeriods[2].startTime").value(iso(tomorrowAt(15, 0))));
+                .andExpect(jsonPath("$.data.availablePeriods[0].endTime").value(iso(tomorrowAt(9, 50))))
+                .andExpect(jsonPath("$.data.availablePeriods[1].startTime").value(iso(tomorrowAt(12, 10))))
+                .andExpect(jsonPath("$.data.availablePeriods[1].endTime").value(iso(tomorrowAt(13, 50))))
+                .andExpect(jsonPath("$.data.availablePeriods[2].startTime").value(iso(tomorrowAt(15, 10))));
         jdbcTemplate.update("UPDATE resource SET enabled=FALSE WHERE id=201");
         mockMvc.perform(get("/api/v1/resources/201/availability").param("date", tomorrowAt(8, 0).toLocalDate().toString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.availablePeriods.length()").value(0));

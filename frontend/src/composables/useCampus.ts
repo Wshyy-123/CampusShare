@@ -23,7 +23,7 @@ if (!["demo", "api"].includes(configuredMode))
   service.state.error =
     "VITE_DATA_MODE只能为demo或api；配置错误时不会加载演示数据。";
 
-async function run<T>(action: () => Promise<T>): Promise<T | undefined> {
+async function run<T>(action: () => Promise<T>, reportError = notify): Promise<T | undefined> {
   service.state.error = "";
   try {
     return await action();
@@ -32,7 +32,7 @@ async function run<T>(action: () => Promise<T>): Promise<T | undefined> {
       return undefined;
     service.state.error =
       error instanceof Error ? error.message : "操作失败，请重试";
-    notify(service.state.error);
+    reportError(service.state.error);
     return undefined;
   }
 }
@@ -43,7 +43,7 @@ export function useCampus() {
     isDemo: service.mode === "demo",
     activeBookings: computed(() =>
       service.state.bookings.filter(
-        (b) => b.state === "RESERVED" || b.state === "CHECKED_IN",
+        (b) => b.state === "PENDING_APPROVAL" || b.state === "RESERVED" || b.state === "CHECKED_IN",
       ),
     ),
     initialize: async (force = false) => {
@@ -98,8 +98,9 @@ export function useCampus() {
     freeMinutes: (id:string,date:string)=>service.freeMinutes?.(id,date) ?? [],
     isPeriodAvailable: service.isPeriodAvailable,
     blocks: service.blocks,
-    reserve: async (...args: Parameters<typeof service.reserve>) =>
-      (await run(() => service.reserve(...args))) ?? false,
+    reserve: async (resourceId: string, date: string, start: number, end?: number,
+      reportError?: (message: string) => void, applicationReason?: string) =>
+      (await run(() => service.reserve(resourceId, date, start, end, applicationReason), reportError)) ?? false,
     disableResource: async (
       ...args: Parameters<typeof service.disableResource>
     ) => run(() => service.disableResource(...args)),

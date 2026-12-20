@@ -55,6 +55,21 @@ public class SportsNoShowService {
     }
 
     @Transactional
+    public boolean expireClassroomApproval(long id) {
+        var snapshot = reservationMapper.findById(id);
+        if (snapshot == null) return false;
+        var resource = resourceMapper.lockById(snapshot.getResourceId());
+        if (resource == null || !"CLASSROOM".equals(resource.getResourceType())) return false;
+        var reservation = reservationMapper.findByIdForUpdate(id);
+        var now = org.campus.campussharebackend.common.TimeFormats.now(clock);
+        if (reservation == null || now.isBefore(reservation.getStartAt())
+                || reservationMapper.cancelPendingApproval(id, "APPROVAL_EXPIRED", now) != 1) return false;
+        reservationRepository.insertEvent(id, "CANCELLED", null, now,
+                java.util.UUID.randomUUID().toString(), "APPROVAL_EXPIRED");
+        return true;
+    }
+
+    @Transactional
     public boolean complete(long reservationId) {
         var hint = reservationMapper.findById(reservationId);
         if (hint == null) return false;

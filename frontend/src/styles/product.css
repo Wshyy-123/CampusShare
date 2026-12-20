@@ -445,6 +445,13 @@ textarea {
   margin-bottom: 22px;
   gap: 20px;
 }
+.admin-page-title {
+  margin: 0 0 18px;
+  font-size: clamp(25px, 4vw, 34px);
+}
+.section-heading > .admin-page-title {
+  margin: 0;
+}
 .section-heading h2 {
   font-size: 24px;
   font-weight: 550;
@@ -744,6 +751,15 @@ input[type="checkbox"] {
   background: var(--surface);
   border-color: var(--border);
   border-radius: 12px;
+}
+.table-wrap.panel {
+  padding: clamp(10px, 1.25vw, 16px);
+}
+.table-wrap.panel .schedule-table th:first-child {
+  border-start-start-radius: 6px;
+}
+.table-wrap.panel .schedule-table th:last-child {
+  border-start-end-radius: 6px;
 }
 .card h2,
 .panel h2 {

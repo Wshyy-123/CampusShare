@@ -32,6 +32,12 @@ public final class AvailabilityCalculator {
 
     public static List<IntervalVO> free(List<OpeningRecord> values, List<BlockRecord> blocks,
                                       List<ReservationSlot> reservations, LocalDateTime lower, LocalDateTime upper) {
+        return free(values, blocks, reservations, lower, upper, 0);
+    }
+
+    public static List<IntervalVO> free(List<OpeningRecord> values, List<BlockRecord> blocks,
+                                      List<ReservationSlot> reservations, LocalDateTime lower, LocalDateTime upper,
+                                      int bufferMinutes) {
         if (!lower.isBefore(upper)) return List.of();
         List<Range> merged = new ArrayList<>();
         for (Range original : openings(values)) {
@@ -43,8 +49,8 @@ public final class AvailabilityCalculator {
             } else merged.add(range);
         }
         List<Range> occupied = new ArrayList<>();
-        blocks.forEach(v -> occupied.add(new Range(v.getStartAt(),v.getEndAt())));
-        reservations.forEach(v -> occupied.add(new Range(v.getStartAt(),v.getEndAt())));
+        blocks.forEach(v -> occupied.add(new Range(v.getStartAt().minusMinutes(bufferMinutes), v.getEndAt().plusMinutes(bufferMinutes))));
+        reservations.forEach(v -> occupied.add(new Range(v.getStartAt().minusMinutes(bufferMinutes), v.getEndAt().plusMinutes(bufferMinutes))));
         occupied.sort(Comparator.comparing(Range::start));
         List<IntervalVO> result = new ArrayList<>();
         for (Range open : merged) {

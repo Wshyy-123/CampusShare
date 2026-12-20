@@ -10,9 +10,14 @@ public record CreateReservationRequest(
         @NotNull OffsetDateTime startTime,
         @NotNull OffsetDateTime endTime,
         @NotBlank @Size(max = 100) String clientRequestId,
-        @Size(max = 64) String overlapConfirmation,
         @Size(max=7) java.util.List<@NotBlank @Size(max=64) String> attendees,
-        @Size(max=1400000) String proof) {
+        @Size(max=1400000) String proof,
+        String applicationReason) {
+    public CreateReservationRequest(String resourceId, OffsetDateTime startTime, OffsetDateTime endTime,
+                                    String clientRequestId, java.util.List<String> attendees, String proof) {
+        this(resourceId, startTime, endTime, clientRequestId, attendees, proof, null);
+    }
+
     public CreateReservationRequest(String resourceId, OffsetDateTime startTime, OffsetDateTime endTime, String clientRequestId) {
         this(resourceId, startTime, endTime, clientRequestId, null, null, null);
     }

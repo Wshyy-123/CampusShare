@@ -157,7 +157,7 @@ class SportsReservationServiceTest {
 
     @Test
     void rejectsCheckInAfterGracePeriod() {
-        Reservation reservation = reservation(USER_ID, SportsBookingRules.STATUS_RESERVED, NOW.minusMinutes(15));
+        Reservation reservation = reservation(USER_ID, SportsBookingRules.STATUS_RESERVED, NOW.minusMinutes(16));
         stubLock(reservation, "BADMINTON");
 
         assertBusinessError(409, "INVALID_STATE", () -> service.checkIn(USER_ID, RESERVATION_ID, RESOURCE_ID));

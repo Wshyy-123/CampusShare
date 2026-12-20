@@ -234,12 +234,19 @@ export function createDemoCampusService(
     return target;
   }
 
+  const active = (booking: Booking) =>
+    booking.state === "PENDING_APPROVAL" || booking.state === "RESERVED" || booking.state === "CHECKED_IN";
+
   function blocks(resourceId: string, date: string) {
+    const sports = state.resources.some((space) => space.id === resourceId && space.kind === "SPORTS");
+    const gap = sports ? 10 / 60 : 0;
     return [
       ...state.occupancy
         .filter((p) => p.resourceId === resourceId && p.date === date)
         .map((p) => ({
           ...p,
+          start: p.start - gap,
+          end: p.end + gap,
           label:
             p.kind === "TEACHING"
               ? "教学占用"
@@ -249,9 +256,9 @@ export function createDemoCampusService(
           style: p.kind.toLowerCase(),
         })),
       ...state.bookings
-        .filter((b) => b.state === "RESERVED" || b.state === "CHECKED_IN")
+        .filter((b) => active(b) || (sports && b.state === "COMPLETED"))
         .filter((b) => b.resourceId === resourceId && b.date === date)
-        .map((b) => ({ ...b, label: "系统预约", style: "reserved" })),
+        .map((b) => ({ ...b, start: b.start - gap, end: b.end + gap, label: "系统预约", style: "reserved" })),
     ];
   }
 
@@ -293,6 +300,7 @@ export function createDemoCampusService(
     }
     return validBookingRange(date, start, end) && !!space && !space.disabled
       && start >= space.open && end <= space.close
+      && (space.kind !== "SPORTS" || end - start <= 1.5)
       && !blocks(resourceId, date).some(block => start < block.end && end > block.start);
   }
   async function reserve(
@@ -300,7 +308,16 @@ export function createDemoCampusService(
     date: string,
     start: number,
     end = start + 1,
+    applicationReason?: string,
   ): Promise<boolean> {
+    const classroom = state.resources.some((space) =>
+      space.id === resourceId && space.kind === "CLASSROOM");
+    const normalizedApplicationReason = applicationReason?.trim() ?? "";
+    const applicationReasonLength = Array.from(normalizedApplicationReason).length;
+    if (classroom && (!applicationReasonLength || applicationReasonLength > 100)) {
+      notify(applicationReasonLength ? "申请理由最多 100 字。" : "教室预约需要填写申请理由。");
+      return false;
+    }
     const seat = state.resources.find(s=>s.id===resourceId && s.kind==="LIBRARY_SEAT" && start===0 && end===24);
     if (!seat && !isBookingDay(date)) {
       notify("当前仅支持当天预约，请选择今天。");
@@ -314,12 +331,18 @@ export function createDemoCampusService(
       start=Math.max(seat.open,(Date.now()-Date.parse(date+"T00:00:00+08:00"))/3600000);
       end=seat.close;
     }
-    const conflicts = state.bookings.filter(b => b.resourceId !== resourceId && b.date === date &&
-      ["RESERVED","CHECKED_IN"].includes(b.state) && b.start < end && b.end > start);
-    if (conflicts.length) {
-      const { confirmOverlap } = await import("../utils/confirmOverlap");
-      if (!await confirmOverlap(conflicts.map(b => state.resources.find(s => s.id === b.resourceId)?.name +
-          " " + b.start + "–" + b.end).join("\n"))) return false;
+    if (seat && state.bookings.some((booking) =>
+      active(booking) && state.resources.some((space) =>
+        space.id === booking.resourceId && space.kind === "LIBRARY_SEAT") &&
+      Date.parse(`${booking.date}T00:00:00+08:00`) + booking.end * 3_600_000 > Date.now()
+    )) {
+      notify("你已有生效中的图书馆座位预约。");
+      return false;
+    }
+    if (state.bookings.some((booking) => active(booking) && booking.date === date &&
+      booking.start < end && booking.end > start)) {
+      notify("该时段与已有预约重叠，请选择其他时间。");
+      return false;
     }
     state.bookings.unshift({
       id: String(++nextDemoId),
@@ -327,7 +350,9 @@ export function createDemoCampusService(
       date,
       start,
       end,
-      state: "RESERVED",
+      state: classroom ? "PENDING_APPROVAL" : "RESERVED",
+      createdAt: new Date().toISOString(),
+      applicationReason: classroom ? normalizedApplicationReason : null,
     });
     notify("已添加演示预约，可在“我的预约”查看。仅保存在本次页面中。");
     return true;
@@ -353,7 +378,7 @@ export function createDemoCampusService(
       return false;
     if (
       state.bookings
-        .filter((b) => b.state === "RESERVED" || b.state === "CHECKED_IN")
+        .filter(active)
         .some(
           (b) =>
             b.resourceId === resourceId &&
