@@ -11,6 +11,7 @@ import { slotStart } from "../utils/bookingTime";
 import type { Reservation } from "../types/api";
 import type { Space, SpaceKind } from "../types/campus";
 import SpaceScene from "../components/visual/SpaceScene.vue";
+import AppIcon from "../components/common/AppIcon.vue";
 
 type Summary = { recent: Reservation[]; today: Reservation[]; completed: number;
   incidents: {reservationId:string; name:string; occurredAt:string; reason:string}[] };
@@ -228,23 +229,23 @@ async function submit(s:Space) {
 <template>
 <section class="personal">
   <header><h2>今天的安排</h2>
-    <RouterLink to="/bookings">我的预约 →</RouterLink></header>
-  <div v-if="campus.isDemo" class="sheet">演示模式 · <RouterLink to="/bookings">查看演示预约 →</RouterLink></div>
+    <RouterLink class="home-link" to="/bookings">我的预约 <AppIcon name="chevron" :size="15" /></RouterLink></header>
+  <div v-if="campus.isDemo" class="sheet">演示模式 · <RouterLink to="/bookings">查看演示预约</RouterLink></div>
   <div v-else-if="error" class="sheet">{{error}} <button class="button secondary" @click="refresh">重试</button></div>
   <div v-else class="sheet agenda">
     <p v-if="!summary">正在读取日程…</p>
-    <div v-else-if="!today.length" class="line"><strong>今天还没有待使用的场地</strong><RouterLink class="button primary" to="/resources">发现空间 →</RouterLink></div>
+    <div v-else-if="!today.length" class="line"><strong>今天还没有待使用的场地</strong><RouterLink class="button primary" to="/resources">发现空间 <AppIcon name="arrow" :size="16" /></RouterLink></div>
     <RouterLink v-for="r in today" :key="r.reservationId" class="line" :to="'/bookings/'+r.reservationId">
       <strong>{{time(r.startTime)}} – {{time(r.endTime)}}　{{r.resourceName}}</strong>
-      <span v-if="roomRules[r.resourceType] && r.status==='RESERVED'">查看审核及签到 →</span>
-      <span v-else-if="deadline(r)">{{priority(r)<=now?'已过截止时间，等待系统更新':'最晚 '+time(deadline(r)!) + (r.resourceType==='LIBRARY_SEAT'?' 到馆':' 签到')}} →</span>
-      <span v-else>{{r.status==='CHECKED_IN'?'使用中':'无需签到'}} →</span>
+      <span v-if="roomRules[r.resourceType] && r.status==='RESERVED'">查看审核及签到</span>
+      <span v-else-if="deadline(r)">{{priority(r)<=now?'已过截止时间，等待系统更新':'最晚 '+time(deadline(r)!) + (r.resourceType==='LIBRARY_SEAT'?' 到馆':' 签到')}}</span>
+      <span v-else>{{r.status==='CHECKED_IN'?'使用中':'无需签到'}}</span>
     </RouterLink>
   </div>
   <h2>预约场地</h2>
   <div class="tiles">
     <RouterLink v-for="kind in categories" :key="kind" :to="{path:'/resources',query:{kind}}">
-      <SpaceScene :kind="kind" :variant="1"/><strong>{{kind==="LIBRARY_SEAT"?"图书馆":kindLabels[kind]}} ↗</strong>
+      <SpaceScene :kind="kind" :variant="1"/><strong>{{kind==="LIBRARY_SEAT"?"图书馆":kindLabels[kind]}} <AppIcon name="arrow" :size="16" /></strong>
     </RouterLink>
   </div>
   <div class="line finder" v-if="!campus.isDemo && quickTypes.length">
@@ -253,24 +254,24 @@ async function submit(s:Space) {
       <option v-for="m in [30,60,90,120,180]" :key="m" :value="m">{{m}} 分钟</option>
     </select>
     <div><select v-model="selectedType" aria-label="推荐场地类型"><option v-for="t in quickTypes" :key="t" :value="t">{{typeLabels[t] || t}}</option></select>
-    <button class="button secondary" :disabled="busy || !quickTypes.includes(selectedType)" @click="recommend">为我推荐 →</button></div>
+    <button class="button secondary" :disabled="busy || !quickTypes.includes(selectedType)" @click="recommend"><AppIcon name="search" :size="16" />为我推荐</button></div>
   </div>
   <div v-if="summary && !error" class="lower">
-    <section class="sheet"><header><h2>最近预约</h2><RouterLink to="/bookings">全部 →</RouterLink></header>
+    <section class="sheet"><header><h2>最近预约</h2><RouterLink class="home-link" to="/bookings">全部 <AppIcon name="chevron" :size="15" /></RouterLink></header>
       <p v-if="!recent.length">还没有预约记录，选一处场地开始吧。</p>
       <article class="line" v-for="r in recent" :key="r.reservationId">
         <RouterLink :to="'/bookings/'+r.reservationId"><strong>{{r.resourceName}}</strong>
           <small>{{formatDateTime(r.startTime)}} – {{time(r.endTime)}} · {{cancelReasonLabel(r.cancelReason) || stateLabels[r.status]}}</small></RouterLink>
         <button v-if="r.status==='COMPLETED'" class="button secondary" @click="prepare(r)">再约一次</button>
-        <RouterLink v-else :to="'/bookings/'+r.reservationId">详情 →</RouterLink>
+        <RouterLink v-else :to="'/bookings/'+r.reservationId">详情</RouterLink>
       </article>
     </section>
-    <section class="sheet"><header><h2>预约信用</h2><RouterLink to="/profile">个人中心 →</RouterLink></header>
+    <section class="sheet"><header><h2>预约信用</h2><RouterLink class="home-link" to="/profile">个人中心 <AppIcon name="chevron" :size="15" /></RouterLink></header>
       <p v-if="credit"><b>{{credit.score}}</b> 分 · {{credit.grade}}</p><small>近 30 天 · 按实际履约记录统计</small>
       <div class="line"><span>已完成 <b>{{summary.completed}}</b></span><span>违规 <b>{{summary.incidents.length}}</b></span></div>
       <details v-if="summary.incidents.length"><summary>查看违规明细</summary>
         <RouterLink v-for="i in summary.incidents" :key="i.reservationId+i.reason" :to="'/bookings/'+i.reservationId">
-          <small>{{i.occurredAt.replace('T',' ').slice(0,16)}} · {{i.name}} · {{reasons[i.reason] || i.reason}} →</small>
+          <small>{{i.occurredAt.replace('T',' ').slice(0,16)}} · {{i.name}} · {{reasons[i.reason] || i.reason}}</small>
         </RouterLink>
       </details><p v-else>近期没有违规记录。</p>
     </section>
@@ -299,7 +300,7 @@ async function submit(s:Space) {
     <p v-if="start>=0 && !choices.length">该时段无法连续使用，请换一个时间。</p>
     <div class="line" v-for="{s,reason} in choices" :key="s.id"><div>{{s.name}}<small>{{reason}} · {{s.location}}</small></div>
       <button class="button primary" :disabled="busy || !validApplicationReason" @click="submit(s)">确认预约</button></div>
-    <RouterLink v-if="!busy" :to="{path:'/resources',query:{kind:source?.kind}}">查看同类场地 →</RouterLink>
+    <RouterLink v-if="!busy" class="home-link" :to="{path:'/resources',query:{kind:source?.kind}}">查看同类场地 <AppIcon name="chevron" :size="15" /></RouterLink>
   </dialog>
 </section>
 </template>
@@ -313,7 +314,8 @@ header,.line{display:flex;align-items:center;justify-content:space-between;gap:1
 .sheet,dialog{padding:clamp(16px,2vw,26px)}.agenda{background:linear-gradient(115deg,color-mix(in srgb,var(--accent) 12%,var(--surface)),var(--surface));padding-block:10px}
 .tiles,.lower{display:grid;gap:16px;grid-template-columns:repeat(3,minmax(0,1fr))}
 .tiles a{overflow:hidden;position:relative;display:block}.tiles :deep(.space-scene){position:relative;inset:auto;height:clamp(95px,10vw,160px);width:100%}
-.tiles strong{display:block;padding:13px}.tiles a:hover{border-color:var(--accent)}
+.tiles strong{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:13px}.tiles a:hover{border-color:var(--accent)}
+.home-link{display:inline-flex;align-items:center;gap:5px}
 .lower{grid-template-columns:1.8fr 1fr}small,p{display:block;color:var(--muted);font-size:14px;margin:6px 0}
 b{color:var(--accent);font-size:26px;margin-left:6px}summary,header a,dialog>a{color:var(--accent);cursor:pointer}
 dialog{width:min(94vw,560px);margin:auto;max-height:88dvh;overflow:auto}

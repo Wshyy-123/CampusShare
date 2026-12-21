@@ -1,9 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import QRCode from "qrcode";
+import AppIcon from "../components/common/AppIcon.vue";
 import { useCampus } from "../composables/useCampus";
 import { placeCodeUrl } from "../utils/placeCode";
 import { loadAllManagedResources } from "../utils/managedResourcePages";
+
+const categories = [
+  { value: "CLASSROOM", label: "教室", icon: "classroom" },
+  { value: "SPORTS", label: "体育场", icon: "sport" },
+  { value: "QUIET_POD", label: "静音舱", icon: "headphones" },
+] as const;
+type Category = (typeof categories)[number]["value"];
 
 interface ResourceItem {
   id: string;
@@ -11,6 +19,7 @@ interface ResourceItem {
   location: string;
   code: string;
   disabled: boolean;
+  category: Category;
 }
 
 interface CodeCard extends ResourceItem {
@@ -19,7 +28,9 @@ interface CodeCard extends ResourceItem {
 }
 
 const { state, isDemo, loadManagedResources } = useCampus();
-const items = ref<ResourceItem[]>([]);
+const resources = ref<ResourceItem[]>([]);
+const category = ref<Category>("CLASSROOM");
+const items = computed(() => resources.value.filter((item) => item.category === category.value));
 const loading = ref(false);
 const loadError = ref("");
 const selected = ref<Set<string>>(new Set());
@@ -33,13 +44,11 @@ watch(selected, () => {
   error.value = "";
 }, { flush: "sync" });
 
-// 教室与体育场地才需要地点码；图书馆座位走刷卡，不在此页
-const CODE_TYPES = new Set([
-  "CLASSROOM",
-  "BADMINTON",
-  "TABLE_TENNIS",
-  "TENNIS",
-]);
+const sportTypes = new Set(["BADMINTON", "TABLE_TENNIS", "TENNIS"]);
+function codeCategory(type?: string): Category | undefined {
+  if (type === "CLASSROOM" || type === "QUIET_POD") return type;
+  if (type && sportTypes.has(type)) return "SPORTS";
+}
 
 // SSR/检查脚本没有 window，setup 阶段不能直接读 location；浏览器里再用真实 origin
 const fallbackOrigin =
@@ -60,33 +69,33 @@ async function load() {
   loadError.value = "";
   try {
     if (isDemo) {
-      items.value = state.resources
-        .filter(
-          (space) =>
-            CODE_TYPES.has(space.resourceType ?? "") ||
-            space.kind === "SPORTS" ||
-            space.kind === "CLASSROOM",
-        )
-        .map((space) => ({
+      resources.value = state.resources.flatMap((space) => {
+        const category = codeCategory(space.resourceType) ??
+          (space.kind === "SPORTS" || space.kind === "CLASSROOM" ? space.kind : undefined);
+        return category ? [{
           id: space.id,
           name: space.name,
           location: space.location,
           code: space.code,
           disabled: Boolean(space.disabled),
-        }));
+          category,
+        }] : [];
+      });
       return;
     }
     // 管理端接口包含停用资源，保证停用场地也能打印地点码（扫码时后端再拒绝）
-    const resources = await loadAllManagedResources(loadManagedResources);
-    items.value = resources
-      .filter((resource) => CODE_TYPES.has(resource.resourceType))
-      .map((resource) => ({
+    const managed = await loadAllManagedResources(loadManagedResources);
+    resources.value = managed.flatMap((resource) => {
+      const category = codeCategory(resource.resourceType);
+      return category ? [{
         id: resource.id,
         name: resource.name,
         location: resource.location,
         code: resource.unitLabel,
         disabled: !resource.enabled,
-      }));
+        category,
+      }] : [];
+    });
   } catch (exception) {
     loadError.value =
       exception instanceof Error ? exception.message : "资源加载失败";
@@ -109,7 +118,7 @@ function toggle(id: string) {
 }
 
 function selectAll() {
-  selected.value = new Set(items.value.map((item) => item.id));
+  selected.value = new Set([...selected.value, ...items.value.map((item) => item.id)]);
 }
 
 function clearAll() {
@@ -125,9 +134,11 @@ async function generate() {
   error.value = "";
   try {
     const result: CodeCard[] = [];
-    for (const item of items.value) {
-      if (!selection.has(item.id)) continue;
-      const url = placeCodeUrl(item.id, baseUrl);
+    const inPrintOrder = categories.flatMap(({value}) =>
+      resources.value.filter((item) => item.category === value && selection.has(item.id))
+    );
+    for (const item of inPrintOrder) {
+      const url = placeCodeUrl(item.id, baseUrl, item.category);
       const image = await QRCode.toDataURL(url, { width: 512, margin: 1 });
       if (version !== selectionVersion) return;
       result.push({ ...item, url, image });
@@ -150,10 +161,18 @@ function print() {
 <template>
   <h1 class="admin-page-title no-print">地点码打印</h1>
 
+  <div class="category-tabs place-code-categories no-print" role="group" aria-label="地点码分类">
+    <button v-for="item in categories" :key="item.value" type="button"
+      :class="{ active: category === item.value }"
+      :aria-pressed="category === item.value" @click="category = item.value">
+      <AppIcon :name="item.icon" :size="16" />{{ item.label }}
+    </button>
+  </div>
+
   <div class="panel no-print place-code-panel place-code-toolbar">
     <div class="inline-actions">
-      <button class="button secondary" type="button" @click="selectAll">
-        全选
+      <button class="button secondary" type="button" :disabled="!items.length" @click="selectAll">
+        全选本类
       </button>
       <button class="button secondary" type="button" @click="clearAll">
         清空
@@ -165,7 +184,7 @@ function print() {
         :disabled="selectedCount === 0 || generating"
         @click="generate"
       >
-        {{ generating ? "生成中…" : "生成打印页" }}
+        <AppIcon name="qr" :size="17" />{{ generating ? "生成中…" : "生成打印页" }}
       </button>
       <button
         class="button"
@@ -173,7 +192,7 @@ function print() {
         :disabled="generating || selectedCount === 0 || cards.length === 0"
         @click="print"
       >
-        打印
+        <AppIcon name="printer" :size="17" />打印
       </button>
     </div>
     <p v-if="loopback" class="error-message" role="alert">
@@ -187,7 +206,8 @@ function print() {
   <div class="panel no-print place-code-panel">
     <h2>选择资源</h2>
     <p v-if="loading" class="muted" role="status">正在读取资源…</p>
-    <ul v-else class="resource-list">
+    <p v-else-if="!loadError && !items.length" class="muted">此分类暂无可打印的资源。</p>
+    <ul v-else-if="items.length" class="resource-list">
       <li v-for="item in items" :key="item.id">
         <label class="resource-item">
           <input
@@ -197,14 +217,14 @@ function print() {
           />
           <span class="resource-text">
             <span class="name">{{ item.name }}</span>
-            <span class="meta">{{ item.location }} · {{ item.code }}</span>
+            <span class="meta">{{ item.location }}<template v-if="item.code"> · 编号标签：{{ item.code }}</template></span>
           </span>
           <span v-if="item.disabled" class="tag">已停用</span>
         </label>
       </li>
     </ul>
     <p v-if="allSelected && items.length" class="muted">
-      已全选 {{ items.length }} 个资源。
+      已选中本类全部 {{ items.length }} 个资源。
     </p>
   </div>
 
@@ -213,7 +233,7 @@ function print() {
       <img :src="card.image" :alt="`${card.name} 地点码`" />
       <h3>{{ card.name }}</h3>
       <p class="place">地点：{{ card.location }}</p>
-      <p class="code">编号：{{ card.code }}</p>
+      <p v-if="card.code" class="code">编号标签：{{ card.code }}</p>
       <p v-if="card.disabled" class="disabled">已停用</p>
       <p class="url">{{ card.url }}</p>
     </article>
@@ -221,6 +241,9 @@ function print() {
 </template>
 
 <style scoped>
+.place-code-categories {
+  margin-bottom: 18px;
+}
 .place-code-panel {
   padding: clamp(16px, 2vw, 24px);
 }

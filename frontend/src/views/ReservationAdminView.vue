@@ -1,27 +1,45 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { reservationsApi } from "../api/reservations";
 import { exportsApi } from "../api/exports";
 import { errorMessage } from "../api/http";
 import { useCampus } from "../composables/useCampus";
+import { refreshReviewTasks } from "../composables/useReviewTasks";
 import { authState } from "../stores/auth";
 import { formatDateTime } from "../utils/presentation";
 import { cancelReasonLabel } from "../utils/presentation";
 import { checkInDeadline } from "../utils/attendancePresentation";
 import StatusBadge from "../components/StatusBadge.vue";
+import AppIcon from "../components/common/AppIcon.vue";
+import CareerRoomReviews from "../components/CareerRoomReviews.vue";
+import MemberView from "./MemberView.vue";
 import type { AdminReservation, ReservationCategory } from "../types/api";
 
 const { state, isDemo } = useCampus();
+const route = useRoute();
+const router = useRouter();
+const sections = [
+  { value: "records", label: "预约记录" },
+  { value: "career", label: "职达空间审核" },
+  { value: "credit", label: "申诉审核" },
+] as const;
+const section = computed(() => {
+  const value = route.query.section;
+  return value === "career" || value === "credit" ? value : "records";
+});
 const categories: { value: ReservationCategory; label: string }[] = [
   { value: "LIBRARY", label: "图书馆" },
   { value: "CLASSROOM", label: "教室" },
   { value: "SPORTS", label: "体育场所" },
 ];
-const category = ref<ReservationCategory>("LIBRARY");
+const pendingClassroom = computed(() => section.value === "records" &&
+  route.query.category === "CLASSROOM" && route.query.status === "PENDING_APPROVAL");
+const category = ref<ReservationCategory>(pendingClassroom.value ? "CLASSROOM" : "LIBRARY");
 const location = ref("");
 const date = ref("");
-const status = ref("");
-const activeFilters = ref({ location: "", date: "", status: "" });
+const status = ref(pendingClassroom.value ? "PENDING_APPROVAL" : "");
+const activeFilters = ref({ location: "", date: "", status: status.value });
 const classroom = computed(() => category.value === "CLASSROOM");
 const page = ref(1);
 const pageSize = 10;
@@ -60,6 +78,7 @@ async function submitReview() {
   reviewError.value = "";
   try {
     await reservationsApi.review(row.reservationId, approving.value, explanation || undefined);
+    void refreshReviewTasks(true);
     reviewDialog.value?.close();
     reviewMessage.value = approving.value ? "已通过教室预约。" : "已驳回预约，申请人可查看理由。";
     await refresh();
@@ -179,6 +198,10 @@ async function refresh() {
 
 function applyFilters() {
   activeFilters.value = { location: location.value.trim(), date: date.value, status: status.value };
+  if (pendingClassroom.value &&
+    (category.value !== "CLASSROOM" || status.value !== "PENDING_APPROVAL" || activeFilters.value.location || date.value)) {
+    void router.replace({ name: "admin-reservations" });
+  }
   exportError.value = "";
   if (page.value === 1) void refresh();
   else page.value = 1;
@@ -200,12 +223,34 @@ function goPage(next: number) {
   page.value = Math.min(Math.max(1, next), totalPages.value);
 }
 
-watch(page, refresh);
-onMounted(refresh);
+watch([page, section, pendingClassroom], ([, currentSection, shortcut], [, previousSection, previousShortcut]) => {
+  if (currentSection !== "records") return;
+  if (shortcut && !previousShortcut) {
+    category.value = "CLASSROOM";
+    location.value = "";
+    date.value = "";
+    status.value = "PENDING_APPROVAL";
+    applyFilters();
+  } else if (shortcut === previousShortcut || currentSection !== previousSection) {
+    void refresh();
+  }
+});
+onMounted(() => {
+  if (section.value === "records") void refresh();
+});
 </script>
 
 <template>
   <h1 class="admin-page-title">预约总览</h1>
+  <div class="category-tabs reservation-categories" role="group" aria-label="预约与审核">
+    <button v-for="item in sections" :key="item.value" type="button"
+      :class="{ active: section === item.value }" :aria-pressed="section === item.value"
+      @click="router.push({ name: 'admin-reservations', query: item.value === 'records' ? {} : { section: item.value } })"
+    >{{ item.label }}</button>
+  </div>
+  <CareerRoomReviews v-if="section === 'career'" />
+  <MemberView v-else-if="section === 'credit'" review-only />
+  <template v-else>
   <div class="category-tabs reservation-categories" role="group" aria-label="场地分类">
     <button v-for="item in categories" :key="item.value" type="button"
       :class="{ active: category === item.value }"
@@ -238,7 +283,7 @@ onMounted(refresh);
     </div>
     <div class="inline-actions">
       <button type="submit" class="button primary" :disabled="loading">
-        查询
+        <AppIcon name="search" :size="16" />查询
       </button>
       <button type="button" class="button secondary" :disabled="loading" @click="resetFilters">
         重置
@@ -249,7 +294,7 @@ onMounted(refresh);
         :disabled="exporting || loading"
         @click="exportRows('xlsx')"
       >
-        {{ exporting ? "导出中…" : "导出 Excel" }}
+        <AppIcon name="download" :size="16" />{{ exporting ? "导出中…" : "导出 Excel" }}
       </button>
       <button
         type="button"
@@ -257,7 +302,7 @@ onMounted(refresh);
         :disabled="exporting || loading"
         @click="exportRows('csv')"
       >
-        导出 CSV
+        <AppIcon name="download" :size="16" />导出 CSV
       </button>
       <span v-if="exportError" class="error-message" role="alert">{{
         exportError
@@ -372,6 +417,7 @@ onMounted(refresh);
       </div>
     </form>
   </dialog>
+  </template>
 </template>
 
 <style scoped>

@@ -3,8 +3,9 @@ import { computed, ref, watch, onMounted } from "vue";
 import AppIcon from "../components/common/AppIcon.vue";
 import ResourceDisableDialog from "../components/ResourceDisableDialog.vue";
 import ScheduleImportDialog from "../components/ScheduleImportDialog.vue";
-import type { DisableResourceResult } from "../services/types";
+import type { DisableResourceResult, ManagedResource } from "../services/types";
 import { localDate, formatDateTime } from "../utils/presentation";
+import { loadAllManagedResources } from "../utils/managedResourcePages";
 import { useCampus } from "../composables/useCampus";
 import { authState } from "../stores/auth";
 import { exportsApi } from "../api/exports";
@@ -13,21 +14,51 @@ import type { Schedule, ScheduleType } from "../types/api";
 const {
   state,
   isDemo,
+  loadManagedResources,
   loadSchedules,
   createSchedule,
   updateSchedule,
   deleteSchedule,
 } = useCampus();
 const spaces = computed(() => state.resources);
+const managedResources = ref<ManagedResource[]>([]);
+const scheduleResources = computed(() => managedResources.value.length
+  ? managedResources.value
+  : spaces.value.map(({ id, name, location, code, disabled }) => ({
+      id, name, location, unitLabel: code, enabled: !disabled,
+    })),
+);
+const resourceDetails = computed(() =>
+  new Map(scheduleResources.value.map(({ id, location, unitLabel }) => [
+    id,
+    [location, unitLabel ? `编号标签：${unitLabel}` : ""].filter(Boolean).join(" · "),
+  ])),
+);
+const resourceFilter = defineModel<string>("resourceId", { required: true });
+const canScheduleSelected = computed(() => scheduleResources.value.some((item) =>
+  item.enabled && (!resourceFilter.value || item.id === resourceFilter.value),
+));
+
+async function loadResourceDetails() {
+  if (isDemo) return;
+  try {
+    managedResources.value = await loadAllManagedResources(loadManagedResources);
+  } catch {
+    // 时段列表可继续按资源名称展示。
+  }
+}
 const disableDialog = ref<InstanceType<typeof ResourceDisableDialog> | null>(
   null,
 );
 const disableResult = ref<DisableResourceResult | null>(null);
 function onDisabled(result: DisableResourceResult, selectedDate: string) {
   disableResult.value = result;
+  if (date.value === selectedDate && resourceFilter.value === result.resourceId) {
+    void refresh();
+    return;
+  }
   date.value = selectedDate;
   resourceFilter.value = result.resourceId;
-  void refresh();
 }
 const submitting = ref(false);
 const exporting = ref(false);
@@ -59,11 +90,13 @@ const loading = ref(false);
 const loadError = ref("");
 const error = ref("");
 const date = ref(localDate());
-const resourceFilter = ref("");
 
 const formDialog = ref<HTMLDialogElement | null>(null);
 const editingId = ref<string | null>(null);
 const formResource = ref("");
+const formResources = computed(() => scheduleResources.value.filter((item) =>
+  item.enabled || (!!editingId.value && item.id === formResource.value),
+));
 const formType = ref<ScheduleType>("TEACHING");
 const formDate = ref(localDate());
 const formEndDate = ref(localDate());
@@ -114,11 +147,12 @@ function scheduleTime(record: Schedule) {
 }
 
 onMounted(refresh);
+onMounted(loadResourceDetails);
 watch([date, resourceFilter], refresh);
 
 function openCreate() {
   editingId.value = null;
-  formResource.value = spaces.value[0]?.id ?? "";
+  formResource.value = resourceFilter.value || formResources.value[0]?.id || "";
   formType.value = "TEACHING";
   formDate.value = date.value;
   formEndDate.value = date.value;
@@ -213,30 +247,24 @@ const importDialog = ref<InstanceType<typeof ScheduleImportDialog> | null>(null)
 </script>
 
 <template>
-  <section class="page-intro">
-    <h1>有序安排，<span class="gradient-text">共享空间。</span></h1>
-  </section>
   <div class="section-heading">
-    <div>
-      <h2>占用时段管理</h2>
-      <p v-if="isDemo" class="muted">管理员界面预览 · 无真实权限和数据库操作</p>
-    </div>
+    <p v-if="isDemo" class="muted">管理员界面预览 · 无真实权限和数据库操作</p>
     <div class="inline-actions">
       <button
-        class="button primary"
-        :disabled="!canWrite || isDemo || !state.ready"
+        class="button secondary"
+        :disabled="!canWrite || isDemo || !state.ready || !canScheduleSelected"
         @click="disableDialog?.open(date, resourceFilter)"
       >
-        <AppIcon name="shield" :size="18" />停用场地
+        <AppIcon name="wrench" :size="18" />临时停用
       </button>
       <button
         class="button secondary"
         :disabled="!canWrite || isDemo || !state.ready"
         @click="importDialog?.open()"
       >
-        <AppIcon name="plus" :size="18" />批量导入课表
+        <AppIcon name="upload" :size="18" />批量导入课表
       </button>
-      <button class="button primary" :disabled="!canWrite" @click="openCreate">
+      <button class="button primary" :disabled="!canWrite || !canScheduleSelected" @click="openCreate">
         <AppIcon name="plus" :size="18" />新增时段安排
       </button>
     </div>
@@ -257,8 +285,8 @@ const importDialog = ref<InstanceType<typeof ScheduleImportDialog> | null>(null)
     <label
       >预约资源<select v-model="resourceFilter" class="input">
         <option value="">全部资源</option>
-        <option v-for="space in spaces" :key="space.id" :value="space.id">
-          {{ space.name }}
+        <option v-for="space in scheduleResources" :key="space.id" :value="space.id">
+          {{ space.name }}{{ resourceDetails.get(space.id) ? ` · ${resourceDetails.get(space.id)}` : "" }}{{ space.enabled ? "" : "（已停用）" }}
         </option>
       </select></label
     >
@@ -267,14 +295,14 @@ const importDialog = ref<InstanceType<typeof ScheduleImportDialog> | null>(null)
       :disabled="exporting"
       @click="exportSchedules('xlsx')"
     >
-      {{ exporting ? "导出中…" : "导出 Excel" }}
+      <AppIcon name="download" :size="16" />{{ exporting ? "导出中…" : "导出 Excel" }}
     </button>
     <button
       class="button secondary"
       :disabled="exporting"
       @click="exportSchedules('csv')"
     >
-      导出 CSV
+      <AppIcon name="download" :size="16" />导出 CSV
     </button>
     <span v-if="exportError" class="error-message" role="alert">{{
       exportError
@@ -311,8 +339,10 @@ const importDialog = ref<InstanceType<typeof ScheduleImportDialog> | null>(null)
           :key="`${record.type}/${record.scheduleId}`"
         >
           <td>
-            <strong>{{ record.resourceName }}</strong
-            ><small>{{ record.resourceId }}</small>
+            <strong>{{ record.resourceName }}</strong>
+            <small v-if="resourceDetails.get(record.resourceId)">
+              {{ resourceDetails.get(record.resourceId) }}
+            </small>
           </td>
           <td>
             <span class="type-tag" :class="record.type.toLowerCase()">{{
@@ -392,8 +422,8 @@ const importDialog = ref<InstanceType<typeof ScheduleImportDialog> | null>(null)
       <label class="form-field"
         >预约资源
         <select v-model="formResource" class="input" :disabled="!!editingId">
-          <option v-for="space in spaces" :key="space.id" :value="space.id">
-            {{ space.name }}
+          <option v-for="space in formResources" :key="space.id" :value="space.id">
+            {{ space.name }}{{ resourceDetails.get(space.id) ? ` · ${resourceDetails.get(space.id)}` : "" }}
           </option>
         </select></label
       >

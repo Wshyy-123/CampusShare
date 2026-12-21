@@ -11,6 +11,7 @@ import LibraryCardPanel from "../components/LibraryCardPanel.vue";
 import { authState } from "../stores/auth";
 import { cancelReasonLabel, resourceTypeLabel, stateLabels, formatDateTime as presentDateTime } from "../utils/presentation";
 import StatusBadge from "../components/StatusBadge.vue";
+import AppIcon from "../components/common/AppIcon.vue";
 import { checkInDeadline, attendanceHint } from "../utils/attendancePresentation";
 
 const SPORTS_TYPES = ["BADMINTON", "TABLE_TENNIS", "TENNIS"];
@@ -111,7 +112,7 @@ onBeforeUnmount(() => {
       <div>
         <p class="small">
           <RouterLink to="/bookings" class="back-link"
-            >← 返回我的预约</RouterLink
+            ><AppIcon name="back" :size="16" />返回我的预约</RouterLink
           >
         </p>
         <h1>预约详情</h1>

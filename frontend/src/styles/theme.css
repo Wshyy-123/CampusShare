@@ -244,22 +244,12 @@ h3 {
   flex: 1;
 }
 .topbar {
-  height: 76px;
+  min-height: 56px;
   padding: 0 36px;
   border-bottom: 1px solid #262925;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-}
-.breadcrumb {
-  font-size: 12px;
-  color: #9ba996;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.breadcrumb span {
-  color: #d7ddd5;
+  justify-content: flex-end;
 }
 .profile {
   display: flex;
@@ -1765,18 +1755,10 @@ h3 {
     font-size: 9px;
   }
   .topbar {
-    height: 54px;
     padding: 0 20px;
-  }
-  .breadcrumb {
-    gap: 9px;
-    font-size: 10px;
   }
   .profile-name {
     font-size: 10px;
-  }
-  .profile-name small {
-    display: none;
   }
   .avatar {
     width: 28px;
@@ -2440,9 +2422,6 @@ h3 {
   .session-button {
     min-height: 36px;
     padding: 5px 8px;
-  }
-  .profile-name small {
-    display: none;
   }
 }
 .two-column {

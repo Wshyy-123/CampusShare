@@ -6,6 +6,7 @@ import { reservationsApi } from "../api/reservations";
 import { resourcesApi } from "../api/resources";
 import type { Availability, Reservation } from "../types/api";
 import BookingTimeline from "../components/BookingTimeline.vue";
+import AppIcon from "../components/common/AppIcon.vue";
 import type { TimelineRange } from "../utils/bookingTimeline";
 import { timeToHour } from "../utils/bookingRange";
 import { slotStart } from "../utils/bookingTime";
@@ -288,7 +289,7 @@ onMounted(() => {
       <div>
         <p class="small">
           <RouterLink to="/resources" class="back-link"
-            >← 返回资源列表</RouterLink
+            ><AppIcon name="back" :size="16" />返回资源列表</RouterLink
           >
         </p>
         <h1>预约资源</h1>

@@ -1,18 +1,20 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { useRoute } from "vue-router";
 import { useCampus } from "../composables/useCampus";
 import { useFavorites } from "../composables/useFavorites";
+import { refreshReviewTasks } from "../composables/useReviewTasks";
 import { authState } from "../stores/auth";
 import { request, errorMessage } from "../api/http";
 import { dateAfter, formatDateTime, kindLabels } from "../utils/presentation";
+import AppIcon from "../components/common/AppIcon.vue";
 
 type Case = {id:string;account:string;reservationId:string;resource:string;reason:string;occurredAt:string;
   explanation:string|null;decision:string|null;response:string|null;reviewer:string|null;reviewedAt:string|null};
-type Data = {score:number;grade:string;violations:number;completed:number;suspendedUntil?:string|null;today:number;inUse:number;enabled:number;records:Case[]};
+type Data = {score:number;grade:string;violations:number;completed:number;suspendedUntil?:string|null;records:Case[]};
 const reasons:Record<string,string>={MULTI_NO_SHOW:"多元空间签到人数不足",NO_SHOW:"未按时到馆",SPORTS_NO_SHOW:"体育未签到",NO_EXIT:"闭馆未签离",TEMP_NO_EXIT:"暂离未刷卡",TEMP_TIMEOUT:"暂离超时"};
 const labels:Record<string,string>={PENDING:"待审核",APPROVED:"申诉通过 · 已撤销扣分",REJECTED:"未通过"};
-const admin=useRoute().name==="admin-overview";
+const props = defineProps<{ reviewOnly?: boolean }>();
+const admin = props.reviewOnly;
 const campus=useCampus();
 const {ids,toggle,pending,refresh}=useFavorites();
 const legacy=ref<string[]>([]);
@@ -37,7 +39,7 @@ const data=ref<Data>();
 const error=ref("");
 const loading=ref(false);
 const message=ref("");
-const filter=ref("ALL");
+const filter=ref(props.reviewOnly ? "PENDING" : "ALL");
 const query=ref("");
 const favorites=computed(()=>ids.value.map(id=>({id,place:campus.state.resources.find(s=>s.id===id)})));
 const tickets=computed(()=>data.value?.records.filter(r=>
@@ -70,6 +72,7 @@ async function send(){
     await request(admin?"/admin/credit/"+id+"/review":"/credit/"+id+"/appeal",{
       method:"POST",body:JSON.stringify({text:text.value.trim(),approve:admin?verdict.value==="yes":undefined})
     });
+    if (admin) void refreshReviewTasks(true);
     modal.value?.close();
     message.value=admin?"审核结果已保存":"申诉已提交，请在此查看进度。";
     await load();
@@ -79,21 +82,17 @@ async function send(){
 </script>
 <template>
 <section class="member">
-  <header><h1>{{admin?"管理首页":"个人中心"}}</h1>
+  <header v-if="!reviewOnly"><h1>个人中心</h1>
     <button v-if="!campus.isDemo" class="button secondary" :disabled="loading" @click="load();refresh()">刷新</button>
   </header>
   <p v-if="campus.isDemo">请在 API 模式登录查看真实记录。</p>
-  <p v-if="error" role="alert">{{error}}</p>
+  <div v-if="error" class="actions">
+    <p role="alert">{{error}}</p>
+    <button v-if="reviewOnly" type="button" class="button secondary" :disabled="loading" @click="load">重试</button>
+  </div>
   <p v-if="loading" role="status">正在同步…</p>
-  <RouterLink v-if="admin" class="button secondary" to="/resources?kind=DISCUSSION_ROOM">职达空间审核与静音舱二维码 →</RouterLink>
   <template v-if="data && !error">
-    <div class="stats" v-if="admin">
-      <RouterLink to="/admin/reservations">今日预约（未取消）<b>{{data.today}}</b></RouterLink>
-      <RouterLink to="/admin/reservations">正在使用<b>{{data.inUse}}</b></RouterLink>
-      <RouterLink to="/admin/resources">启用资源<b>{{data.enabled}}</b></RouterLink>
-      <button @click="query='';filter='PENDING'">待审核申诉<b>{{queue}}</b></button>
-    </div>
-    <template v-else>
+    <template v-if="!admin">
       <div class="stats"><div>预约信用 · {{data.grade}}<b>{{data.score}} 分</b></div>
         <div>正常完成<b>{{data.completed}} 次</b></div><div>有效违规<b>{{data.violations}} 次</b></div>
         <div>待审核申诉<b>{{queue}} 条</b></div></div>
@@ -105,11 +104,11 @@ async function send(){
         <p>违规后为 75～84 分，暂停新预约 3 天。低于 75 分，暂停 7 天。期满自动恢复。</p>
         <p>90 分起为优秀，80 分起为良好，60 分起为一般，低于 60 分为需改善。</p>
       </details>
-      <section class="box"><header><h2>我的收藏 · {{favorites.length}}</h2><RouterLink to="/resources">发现空间 →</RouterLink></header>
+      <section class="box"><header><h2>我的收藏 · {{favorites.length}}</h2><RouterLink class="text-link" to="/resources">发现空间 <AppIcon name="chevron" :size="15" /></RouterLink></header>
         <button v-if="legacy.some(id=>!ids.includes(id))" class="button secondary" :disabled="importing" @click="importLocal">导入本机旧版座位收藏</button>
         <article v-for="{id,place} in favorites" :key="id">
           <div><strong>{{place?.name || "已下架资源 #"+id}}</strong><small v-if="place">{{kindLabels[place.kind]}} · {{place.location}}</small></div>
-          <div class="actions"><RouterLink v-if="place && !place.disabled" :to="place.kind==='DISCUSSION_ROOM'?{path:'/resources',query:{kind:'DISCUSSION_ROOM',room:id}}:place.kind==='LIBRARY_SEAT'?{path:'/resources',query:{seat:id}}:'/resources/'+id+'/reserve'">去预约 →</RouterLink>
+          <div class="actions"><RouterLink v-if="place && !place.disabled" class="text-link" :to="place.kind==='DISCUSSION_ROOM'?{path:'/resources',query:{kind:'DISCUSSION_ROOM',room:id}}:place.kind==='LIBRARY_SEAT'?{path:'/resources',query:{seat:id}}:'/resources/'+id+'/reserve'">去预约 <AppIcon name="chevron" :size="15" /></RouterLink>
             <button class="button secondary" :disabled="pending" @click="toggle(id)">取消收藏</button></div>
         </article>
       </section>
@@ -117,7 +116,9 @@ async function send(){
     <section class="box">
       <header><h2>{{admin?"违规与申诉管理":"违规与申诉记录"}}</h2>
         <div class="actions"><input v-if="admin" v-model="query" placeholder="账号、场地或预约号" aria-label="查询违规记录">
-          <select v-model="filter" aria-label="申诉状态"><option value="ALL">全部记录</option><option value="PENDING">待审核</option><option value="APPROVED">已通过</option><option value="REJECTED">未通过</option></select></div>
+          <select v-model="filter" aria-label="申诉状态"><option value="ALL">全部记录</option><option value="PENDING">待审核</option><option value="APPROVED">已通过</option><option value="REJECTED">未通过</option></select>
+          <button v-if="reviewOnly" type="button" class="button secondary" :disabled="loading" @click="load">刷新</button>
+        </div>
       </header>
       <p role="status">{{message}}</p>
       <p v-if="!tickets.length">没有符合条件的记录。</p>

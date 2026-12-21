@@ -28,7 +28,7 @@
       border-color: var(--border);
     }
     & :is(.login-panel, .resource-card, .booking-card) { box-shadow: var(--shadow); }
-    & :is(.brand-en, .workspace-label, .workspace-label span, .breadcrumb, .profile-name small,
+    & :is(.brand-en, .workspace-label, .workspace-label span, .profile-name small,
       .sync-status, .workspace-facts, .facts-date, .discovery-copy > p, .heading-note,
       .page-intro > p, .login-intro > p, .admin-tip, .admin-rules p, .demo-accounts > .muted,
       .resource-location, .result-meta, .bottom-tip, .bottom-tip p > span, .bottom-tip > svg,
@@ -38,7 +38,7 @@
       .schedule-table .table-empty) {
       color: var(--muted);
     }
-    & :is(.sidebar-footer, .breadcrumb > span, .profile-name, .login-features, .text-link,
+    & :is(.sidebar-footer, .profile-name, .login-features, .text-link,
       .main-nav > a, .category-tabs > button, .simple-tabs > button, .booking-time,
       .admin-toolbar > label, .form-field, .field, .resource-bottom, .resource-bottom > button) {
       color: var(--secondary);

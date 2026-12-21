@@ -45,6 +45,13 @@ const router = createRouter({
       path: "/reservations/:id",
       redirect: (to) => `/bookings/${String(to.params.id)}`,
     },
+    {
+      path: "/admin/schedules",
+      redirect: (to) => ({
+        name: "resource-management",
+        query: { ...to.query, view: "schedules" },
+      }),
+    },
     { path: "/:pathMatch(.*)*", redirect: "/resources" },
   ],
   scrollBehavior: () => ({ top: 0 }),

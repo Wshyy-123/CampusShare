@@ -318,7 +318,7 @@ function floorLabel(value?: number) {
                   @click="choose(seat)">
                   <span>{{ seatLabel(seat) }}</span>
                   <small>{{ selected?.id===seat.id ? '已选' : statuses.get(seat.id) }}</small>
-                  <AppIcon v-if="favorites.includes(seat.id)" name="star" :size="12" />
+                  <AppIcon v-if="favorites.includes(seat.id)" name="star" :size="12" filled />
                 </button>
               </div>
             </div>
@@ -334,10 +334,13 @@ function floorLabel(value?: number) {
           <button v-if="selected && !admin" type="button" class="button secondary save-seat"
             :aria-pressed="favorites.includes(selected.id)" aria-label="收藏座位"
             :disabled="!isDemo && saved.pending.value" @click="toggleFavorite(selected)">
-            <AppIcon name="star" :size="16" />
+            <AppIcon name="star" :size="16" :filled="favorites.includes(selected.id)" />
             {{ favorites.includes(selected.id) ? "已收藏" : "收藏座位" }}
           </button>
-          <RouterLink v-if="admin" class="button secondary" to="/admin/schedules">时段管理</RouterLink>
+          <RouterLink v-if="admin" class="button secondary"
+            :to="{ name: 'resource-management', query: { view: 'schedules', resourceId: selectedId } }">
+            查看时段
+          </RouterLink>
           <button v-else class="button primary" :disabled="!canBook" @click="review">立即预约</button>
         </div>
       </div>
@@ -601,7 +604,6 @@ function floorLabel(value?: number) {
 .pick-summary strong { font-size: 14px; font-weight: 550; }
 .pick-bar p { margin-top: 3px; }
 .save-seat { min-width: 44px; min-height: 44px; color: var(--accent); }
-.save-seat[aria-pressed=true] svg { fill: currentColor; }
 @container (max-width: 880px) {
   .time-bar { gap: 12px; }
   .time-title { width: 100%; }

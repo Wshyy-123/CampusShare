@@ -87,7 +87,9 @@ onMounted(refresh);
     </button>
   </div>
 
-  <RouterLink v-if="!isDemo" class="text-link" to="/resources?kind=DISCUSSION_ROOM">多元空间申请与受邀签到 →</RouterLink>
+  <RouterLink v-if="!isDemo" class="text-link" to="/resources?kind=DISCUSSION_ROOM">
+    多元空间申请与受邀签到 <AppIcon name="chevron" :size="15" />
+  </RouterLink>
   <div class="simple-tabs" aria-label="预约状态筛选">
     <button
       v-for="item in filters"

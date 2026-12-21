@@ -276,10 +276,10 @@ function freeLabel(space: Space) {
     <div class="section-heading">
       <h1 class="space-heading">选择空间</h1>
       <span v-if="showSeatMap" class="map-date">
-        <AppIcon name="calendar" :size="16" />每日 07:00 开放
+        <AppIcon name="clock" :size="16" />每日 07:00 开放
       </span>
       <label v-else-if="!multi" class="date-filter"
-        ><AppIcon name="calendar" :size="17" /><span class="sr-only"
+        ><span class="sr-only"
           >查看日期</span
         ><input
           v-model="date"
@@ -437,7 +437,7 @@ function freeLabel(space: Space) {
           <div class="resource-bottom">
             <span :class="space.disabled ? 'text-amber' : 'text-mint'"
               ><AppIcon
-                :name="space.disabled ? 'settings' : 'clock'"
+                :name="space.disabled ? 'wrench' : 'clock'"
                 :size="14"
               />{{ freeLabel(space) }}</span>
             <div class="resource-card-actions">
@@ -450,7 +450,7 @@ function freeLabel(space: Space) {
                 :disabled="saving"
                 @click="favorite(space.id)"
               >
-                <AppIcon name="star" :size="15" />
+                <AppIcon name="star" :size="15" :filled="favorites.includes(space.id)" />
                 {{ favorites.includes(space.id) ? "已收藏" : "收藏" }}
               </button>
               <button type="button" @click="openDetail(space)">
@@ -498,7 +498,7 @@ function freeLabel(space: Space) {
         <button v-if="!isDemo && !isAdmin" type="button" class="button secondary"
           :disabled="saving" :aria-pressed="favorites.includes(selectedSpace.id)" aria-label="收藏场地"
           @click="favorite(selectedSpace.id)">
-          <AppIcon name="star" :size="16" />
+          <AppIcon name="star" :size="16" :filled="favorites.includes(selectedSpace.id)" />
           {{ favorites.includes(selectedSpace.id) ? "已收藏" : "收藏" }}
         </button>
         <button type="button" class="icon-button" aria-label="关闭详情" @click="detailDialog?.close()">
@@ -536,7 +536,7 @@ function freeLabel(space: Space) {
           class="space-detail-admin-action">
           <button type="button" class="button secondary"
             @click="detailDialog?.close(); placeCode?.open(selectedSpace.id, selectedSpace.name, selectedSpace.location)">
-            生成现场签到码
+            <AppIcon name="qr" :size="17" />生成现场签到码
           </button>
         </div>
 
@@ -693,9 +693,6 @@ function freeLabel(space: Space) {
 .resource-card-actions button:hover,
 .resource-card-actions .resource-favorite[aria-pressed="true"] {
   color: var(--accent);
-}
-.resource-favorite[aria-pressed="true"] svg {
-  fill: currentColor;
 }
 .space-heading { margin: 0; font-size: clamp(22px, 2.4vw, 28px); line-height: 1.3; font-weight: 600; }
 

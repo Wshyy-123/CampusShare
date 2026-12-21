@@ -143,8 +143,7 @@ onMounted(refresh);
 </script>
 
 <template>
-  <div class="section-heading">
-    <h1 class="admin-page-title">资源管理</h1>
+  <div class="section-heading resource-list-actions">
     <button class="button primary" @click="openCreate">
       <AppIcon name="plus" :size="18" />新增资源
     </button>
@@ -172,9 +171,6 @@ onMounted(refresh);
     <button class="button secondary" type="submit" :disabled="loading">
       {{ loading ? "加载中…" : "查询" }}
     </button>
-    <div class="admin-tip">
-      <AppIcon name="info" :size="17" />开放安排与教学占用由时段管理维护。
-    </div>
   </form>
   <div v-if="loading" class="panel empty-state" role="status">正在读取资源列表…</div>
   <p v-else-if="failed" class="panel empty-state" role="alert">
@@ -209,10 +205,14 @@ onMounted(refresh);
               >{{ item.enabled ? "启用" : "已停用" }}</span
             >
           </td>
-          <td>
+          <td class="table-actions">
             <button class="button secondary" @click="openEdit(item)">
               编辑
             </button>
+            <RouterLink class="button secondary"
+              :to="{ name: 'resource-management', query: { view: 'schedules', resourceId: item.id } }">
+              查看时段
+            </RouterLink>
           </td>
         </tr>
       </tbody>
@@ -323,11 +323,12 @@ onMounted(refresh);
             placeholder="例如：2"
         /></label>
       </div>
-      <div class="form-field">
-        <label class="available-filter"
-          ><input v-model="form.enabled" type="checkbox" />启用该资源</label
-        >
-      </div>
+      <label class="form-field">资源状态
+        <select v-model="form.enabled" class="input">
+          <option :value="true">启用资源</option>
+          <option :value="false">停用资源</option>
+        </select>
+      </label>
       <details v-if="!isDemo" class="muted form-description">
         <summary>编号与停用规则</summary>
         <p>同一地点、同一类型的编号必须唯一，停用场地仍占用原编号。有预约历史的资源类型固定。</p>
@@ -344,3 +345,9 @@ onMounted(refresh);
     </form>
   </dialog>
 </template>
+
+<style scoped>
+.resource-list-actions {
+  justify-content: flex-end;
+}
+</style>

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watchPostEffect } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
 import AppIcon from "./components/common/AppIcon.vue";
+import AdminReviewReminder from "./components/AdminReviewReminder.vue";
 import ThemeToggle from "./components/common/ThemeToggle.vue";
 import { useCampus, notify } from "./composables/useCampus";
 import { authState, logout, roleLabel } from "./stores/auth";
@@ -16,6 +17,7 @@ const route = useRoute();
 const showWorkspace = computed(
   () => route.name !== "login" && (isDemo || !!authState.user),
 );
+const isAdmin = computed(() => !isDemo && authState.user?.role === "RESOURCE_ADMIN");
 const scopeDialog = ref<HTMLDialogElement | null>(null);
 const campus = useCampus();
 const router = useRouter();
@@ -46,7 +48,12 @@ const nav = computed(() =>
       isDemo ||
       !("roles" in page) ||
       (authState.user && page.roles?.includes(authState.user.role)),
-  ),
+  ).map((page) => ({
+    ...page,
+    label: authState.user?.role === "RESOURCE_ADMIN" && "adminLabel" in page
+      ? page.adminLabel
+      : page.label,
+  })),
 );
 async function signOut() {
   signingOut.value = true;
@@ -72,7 +79,7 @@ async function signOut() {
       >
       <nav class="main-nav" aria-label="主导航">
         <RouterLink v-for="item in nav" :key="item.to" :to="item.to"
-          ><AppIcon :name="item.icon" /><span>{{ item.label }}</span
+          ><AppIcon :name="item.icon" class="nav-icon" /><span>{{ item.label }}</span
           ><span v-if="isDemo && item.to === '/bookings'" class="nav-count">{{
             activeBookings.length
           }}</span></RouterLink
@@ -85,11 +92,7 @@ async function signOut() {
     </aside>
     <div class="main-shell" :class="{ 'login-shell': route.name === 'login' }">
       <header v-if="showWorkspace" class="topbar">
-        <div class="breadcrumb">
-          校园空间 <AppIcon name="chevron" :size="13" /><span>{{
-            route.meta.title
-          }}</span>
-        </div>
+        <AdminReviewReminder v-if="isAdmin" />
         <div
           v-if="!isDemo && authState.user"
           class="sync-status"
@@ -101,12 +104,12 @@ async function signOut() {
         </div>
         <ThemeToggle />
         <div class="profile">
-          <span class="profile-name">
-            {{ isDemo ? "演示访客" : authState.user?.displayName }}
+          <span class="profile-name" :class="{ 'profile-admin-name': isAdmin, 'profile-demo-name': isDemo }">
+            {{ isDemo ? "演示访客" : isAdmin ? "资源管理员" : authState.user?.displayName }}
             <small v-if="isDemo">学生视角</small>
-            <small v-else-if="authState.user">{{ roleLabel(authState.user.role) }}</small>
+            <small v-else-if="authState.user && !isAdmin">{{ roleLabel(authState.user.role) }}</small>
           </span>
-          <span class="avatar">{{ isDemo ? "访" : authState.user?.displayName?.slice(0, 1) }}</span>
+          <span v-if="isDemo" class="avatar" aria-hidden="true">访</span>
           <button
             v-if="!isDemo && authState.user"
             class="button secondary session-button"

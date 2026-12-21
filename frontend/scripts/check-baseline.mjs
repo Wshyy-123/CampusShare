@@ -27,6 +27,11 @@ async function runtime(mode) {
           if (id === "\0baseline-router")
             return "export { createRouter, createMemoryHistory } from 'vue-router'";
         },
+        transform(code, id) {
+          if (id.endsWith("/src/router/index.ts")) {
+            return code.replaceAll("createWebHistory", "createMemoryHistory");
+          }
+        },
       },
     ],
   });
@@ -251,14 +256,13 @@ try {
   );
   const expected = {
     "/profile": ["个人中心"],
-    "/admin/overview": ["管理首页"],
+    "/admin/overview": ["管理首页", "待办审核", "教室预约审批", "职达空间审核", "信用申诉审核", "近期预约"],
     "/home": ["今天的安排", "预约场地", "图书馆座位"],
     "/resources": ["选择空间", "图书馆", "座位预约", "多元空间预约", "教室", "体育场所", "图书馆座位图"],
     "/bookings": ["本地演示预约", "12:00"],
-    "/admin/schedules": ["占用时段管理", "模拟教务课表"],
-    "/admin/resources": ["资源管理", "新增资源"],
-    "/admin/reservations": ["预约总览", "场地分类", "图书馆", "教室", "体育场所"],
-    "/admin/place-codes": ["地点码打印", "选择资源"],
+    "/admin/resources": ["资源管理", "新增资源", "资源列表", "时段安排"],
+    "/admin/reservations": ["预约总览", "场地分类", "教室", "体育场所", "职达空间审核", "申诉审核"],
+    "/admin/place-codes": ["地点码打印", "选择资源", "地点码分类", "体育场", "静音舱"],
   };
   for (const page of navigationPages) {
     const router = createRouter({
@@ -286,6 +290,46 @@ try {
       assert.ok(html.includes(content), `${page.to}: ${content}`);
     console.log(`PASS: ${page.to} route and populated component rendering`);
   }
+  const reservations = navigationPages.find((page) => page.name === "admin-reservations");
+  const reviewRouter = createRouter({
+    history: createMemoryHistory(),
+    routes: navigationPages.map((p) => ({ path: p.to, name: p.name, component: p.component })),
+  });
+  for (const [section, content] of [
+    ["career", "career-reviews-title"],
+    ["credit", "请在 API 模式登录查看真实记录"],
+  ]) {
+    await reviewRouter.push({ name: reservations.name, query: { section } });
+    const html = await renderToString(createSSRApp({ render: () => h(App) }).use(reviewRouter));
+    assert.ok(html.includes(content), `${section} review panel`);
+    assert.doesNotMatch(html, /aria-label="场地分类"/);
+  }
+  await reviewRouter.push({
+    name: reservations.name,
+    query: { category: "CLASSROOM", status: "PENDING_APPROVAL" },
+  });
+  const pendingHtml = await renderToString(createSSRApp({ render: () => h(App) }).use(reviewRouter));
+  assert.ok(/aria-pressed="true"[^>]*>\s*教室<\/button>/.test(pendingHtml), "classroom category selected from overview");
+  assert.ok(/<option value="PENDING_APPROVAL"[^>]*\bselected\b[^>]*>/.test(pendingHtml), "pending status selected from overview");
+  console.log("PASS: direct career and credit review links render in reservation queries");
+  await campus.loadSchedules(date, "2");
+  const managementRouter = (await server.ssrLoadModule("/src/router/index.ts")).default;
+  await managementRouter.push("/admin/schedules?resourceId=2");
+  const managementRoute = managementRouter.currentRoute.value;
+  assert.equal(managementRoute.path, "/admin/resources");
+  assert.deepEqual(managementRoute.query, { view: "schedules", resourceId: "2" });
+  assert.deepEqual(managementRoute.meta.roles, ["RESOURCE_ADMIN"]);
+  const renderManagement = () => renderToString(createSSRApp({ render: () => h(App) }).use(managementRouter));
+  const scheduleHtml = await renderManagement();
+  assert.ok(/<option value="2"[^>]*\bselected\b/.test(scheduleHtml), "resource selected from a schedule link");
+  assert.match(scheduleHtml, /模拟教务课表/);
+  assert.match(scheduleHtml, /临时停用/);
+  assert.match(scheduleHtml, /全部资源/);
+  assert.doesNotMatch(scheduleHtml, /href="\/admin\/schedules"|新增资源/);
+  await managementRouter.replace({ name: "resource-management", query: { view: "schedules" } });
+  const allSchedules = await renderManagement();
+  assert.ok(/<option value=""[^>]*\bselected\b[^>]*>全部资源<\/option>/.test(allSchedules));
+  console.log("PASS: schedules redirect, resource filter, all resources and single administration entry");
 } finally {
   Date.now = originalNow;
   globalThis.fetch = originalFetch;
@@ -309,7 +353,87 @@ try {
   console.log(
     "PASS: offline API mode stays unavailable and never falls back to demo",
   );
+  const { authState } = await apiRuntime.ssrLoadModule("/src/stores/auth.ts");
+  const { navigationPages } = await apiRuntime.ssrLoadModule("/src/config/pages.ts");
+  const { createRouter, createMemoryHistory } = await apiRuntime.ssrLoadModule("virtual:baseline-router");
+  const App = (await apiRuntime.ssrLoadModule("/src/App.vue")).default;
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: navigationPages.map((p) => ({ path: p.to, name: p.name, component: p.component })),
+  });
+  await router.push("/admin/overview");
+  authState.user = { id: "1", account: "admin", displayName: "管理员", role: "RESOURCE_ADMIN" };
+  const html = await renderToString(createSSRApp({ render: () => h(App) }).use(router));
+  const nav = html.match(/<nav class="main-nav"[^>]*>(.*?)<\/nav>/s)?.[1];
+  assert.ok(nav && nav.indexOf("管理首页") >= 0 && nav.indexOf("查看空间") > nav.indexOf("管理首页"));
+  assert.doesNotMatch(nav, /发现空间/);
+  assert.doesNotMatch(html, /职达空间审核与静音舱二维码|违规与申诉管理/);
+  const adminIconPaths = [...nav.matchAll(/<path d="([^"]+)"/g)].map((match) => match[1]);
+  assert.equal(adminIconPaths.length, 5);
+  assert.equal(new Set(adminIconPaths).size, adminIconPaths.length, "administrator navigation renders distinct icons");
+  console.log("PASS: administrator sidebar order and overview");
+
+  const { refreshReviewTasks } = await apiRuntime.ssrLoadModule("/src/composables/useReviewTasks.ts");
+  const accountBar = async () => {
+    const page = await renderToString(createSSRApp({ render: () => h(App) }).use(router));
+    return page.match(/<header class="topbar"[^>]*>(.*?)<\/header>/s)[1];
+  };
+  const pending = { classrooms: 0, careers: 0, appeals: 0 };
+  const endpoints = [];
+  globalThis.fetch = async (path) => {
+    endpoints.push(path);
+    const data = path === "/api/v1/admin/credit"
+      ? { today: 2, inUse: 1, enabled: 10, records: Array.from({ length: pending.appeals }, () => ({ decision: "PENDING" })) }
+      : path === "/api/v1/library/spaces"
+        ? { items: Array.from({ length: pending.careers }, () => ({})) }
+        : path.includes("category=CLASSROOM&status=PENDING_APPROVAL")
+          ? { total: pending.classrooms, items: [] }
+          : undefined;
+    assert.ok(data, `unexpected request ${path}`);
+    return new Response(JSON.stringify({ code: "OK", data }));
+  };
+  await Promise.all([refreshReviewTasks(), refreshReviewTasks()]);
+  assert.equal(endpoints.length, 3, "overview and topbar share a refresh");
+  const emptyBar = await accountBar();
+  assert.doesNotMatch(emptyBar, /待办审核/);
+  assert.equal(emptyBar.match(/资源管理员/g)?.length, 1);
+  assert.doesNotMatch(emptyBar, /class="avatar"/);
+
+  pending.classrooms = 2;
+  await refreshReviewTasks(true);
+  const classroomBar = await accountBar();
+  assert.match(classroomBar, /href="\/admin\/reservations\?category=CLASSROOM&amp;status=PENDING_APPROVAL"/);
+  assert.match(classroomBar, /待办审核[^<]*<span[^>]*>2<\/span>/);
+  assert.doesNotMatch(classroomBar, /<details/);
+
+  pending.careers = 1;
+  pending.appeals = 1;
+  await refreshReviewTasks(true);
+  const multipleBar = await accountBar();
+  assert.match(multipleBar, /<details/);
+  assert.match(multipleBar, /待办审核[^<]*<span[^>]*>4<\/span>/);
+  assert.match(multipleBar, /href="\/admin\/reservations\?section=career"/);
+  assert.match(multipleBar, /href="\/admin\/reservations\?section=credit"/);
+
+  Object.assign(pending, { classrooms: 0, careers: 0, appeals: 0 });
+  await refreshReviewTasks(true);
+  assert.doesNotMatch(await accountBar(), /待办审核/);
+  authState.user = { id: "2", account: "student", displayName: "张三", role: "STUDENT" };
+  const priorCalls = endpoints.length;
+  await refreshReviewTasks();
+  assert.equal(endpoints.length, priorCalls);
+  const studentBar = await accountBar();
+  assert.doesNotMatch(studentBar, /待办审核|资源管理员|class="avatar"/);
+  assert.match(studentBar, /张三\s*<small>学生<\/small>/);
+  assert.match(studentBar, /退出/);
+  authState.user = { id: "3", account: "teacher", displayName: "王老师", role: "TEACHER" };
+  const teacherBar = await accountBar();
+  assert.doesNotMatch(teacherBar, /待办审核|资源管理员|class="avatar"/);
+  assert.match(teacherBar, /王老师\s*<small>教师<\/small>/);
+  assert.match(teacherBar, /退出/);
+  console.log("PASS: review count visibility, direct and grouped links, refresh and admin-only transport");
 } finally {
+  globalThis.fetch = originalFetch;
   await apiRuntime.close();
 }
 console.log(
