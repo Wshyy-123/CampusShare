@@ -4,6 +4,7 @@ import type {
   CreateReservationPayload,
   PageData,
   Reservation,
+  ReservationCategory,
 } from "../types/api";
 import { queryString, request } from "./http";
 
@@ -12,6 +13,13 @@ export const reservationsApi = {
     return request<Reservation>("/reservations", {
       method: "POST",
       body: JSON.stringify(payload),
+    });
+  },
+
+  review(reservationId: string, approved: boolean, reason?: string): Promise<void> {
+    return request<void>(`/admin/reservations/${encodeURIComponent(reservationId)}/review`, {
+      method: "POST",
+      body: JSON.stringify({ approved, reason }),
     });
   },
 
@@ -32,6 +40,7 @@ export const reservationsApi = {
   },
 
   adminList(params: {
+    category?: ReservationCategory;
     location?: string;
     date?: string;
     status?: string;

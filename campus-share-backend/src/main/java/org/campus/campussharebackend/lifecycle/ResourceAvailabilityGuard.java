@@ -1,6 +1,7 @@
 package org.campus.campussharebackend.lifecycle;
 
 import java.time.LocalDateTime;
+import org.campus.campussharebackend.service.SportsBookingRules;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,7 +22,8 @@ public class ResourceAvailabilityGuard {
         if (resource == null) {
             throw new LifecycleException(404, "RESOURCE_NOT_FOUND", "资源不存在");
         }
-        if (!resource.enabled() || mapper.lockOverlappingBlock(resourceId, start, end) != null) {
+        int buffer = SportsBookingRules.isSportsResource(resource.resourceType()) ? SportsBookingRules.BUFFER_MINUTES : 0;
+        if (!resource.enabled() || mapper.lockOverlappingBlock(resourceId, start.minusMinutes(buffer), end.plusMinutes(buffer)) != null) {
             throw new LifecycleException(409, "RESOURCE_UNAVAILABLE", "该时段存在停用或占用安排");
         }
     }

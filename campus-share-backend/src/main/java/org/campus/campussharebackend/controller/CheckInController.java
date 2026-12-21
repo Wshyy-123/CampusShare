@@ -37,6 +37,25 @@ public class CheckInController {
         return ApiResponse.ok("刷卡离场成功，座位已释放", reservations.detail(id));
     }
 
+    @PostMapping("/{reservationId}/break/{action}")
+    public ApiResponse<CheckInService.BreakState> pause(@PathVariable String reservationId,
+            @PathVariable String action, @Valid @RequestBody CardSwipeRequest swipe) {
+        return ApiResponse.ok("OK",checkIn.pause(users.require().userId(),parseId(reservationId),parseId(swipe.resourceId()),action));
+    }
+
+    @PostMapping("/gate/{action}")
+    public ApiResponse<Boolean> gate(@PathVariable String action) {
+        var user=users.require();
+        if ("RESOURCE_ADMIN".equals(user.role()) || !java.util.Set.of("enter","leave").contains(action))
+            throw new BusinessException(403,"FORBIDDEN","不允许此操作");
+        return ApiResponse.ok("OK",checkIn.gate(user.userId(),"enter".equals(action)));
+    }
+
+    @GetMapping("/gate")
+    public ApiResponse<Boolean> inside() {
+        return ApiResponse.ok("OK",checkIn.inside(users.require().userId()));
+    }
+
     private static long parseId(String raw) {
         try {
             long id = Long.parseLong(raw);

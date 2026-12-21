@@ -39,10 +39,11 @@ class ReservationQueryIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.data.page").value(1))
                 .andExpect(jsonPath("$.data.size").value(20))
                 .andExpect(jsonPath("$.data.items.length()").value(2))
-                .andExpect(jsonPath("$.data.items[0].reservationId").value(Long.toString(ownCancelledId)))
-                .andExpect(jsonPath("$.data.items[0].status").value("CANCELLED"))
-                .andExpect(jsonPath("$.data.items[0].resourceName").value("体育馆1号羽毛球场"))
-                .andExpect(jsonPath("$.data.items[1].reservationId").value(Long.toString(ownSeatId)));
+                .andExpect(jsonPath("$.data.items[0].reservationId").value(Long.toString(ownSeatId)))
+                .andExpect(jsonPath("$.data.items[0].status").value("RESERVED"))
+                .andExpect(jsonPath("$.data.items[1].reservationId").value(Long.toString(ownCancelledId)))
+                .andExpect(jsonPath("$.data.items[1].status").value("CANCELLED"))
+                .andExpect(jsonPath("$.data.items[1].resourceName").value("体育馆1号羽毛球场"));
     }
 
     @Test
@@ -63,7 +64,7 @@ class ReservationQueryIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.data.page").value(2))
                 .andExpect(jsonPath("$.data.size").value(1))
                 .andExpect(jsonPath("$.data.items.length()").value(1))
-                .andExpect(jsonPath("$.data.items[0].reservationId").value(Long.toString(ownSeatId)));
+                .andExpect(jsonPath("$.data.items[0].reservationId").value(Long.toString(ownCancelledId)));
     }
 
     @Test

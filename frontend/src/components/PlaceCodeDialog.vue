@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import QRCode from "qrcode";
+import AppIcon from "./common/AppIcon.vue";
 import { placeCodeUrl } from "../utils/placeCode";
 const dialog = ref<HTMLDialogElement | null>(null);
 const title = ref("");
@@ -42,11 +43,12 @@ defineExpose({ open });
     <div class="modal-heading">
       <h2 id="place-code-title">{{ title }} · 地点码</h2>
       <button
+        type="button"
         class="icon-button"
         aria-label="关闭地点码"
         @click="dialog?.close()"
       >
-        ×
+        <AppIcon name="close" />
       </button>
     </div>
     <p class="muted">{{ location }}</p>
@@ -60,7 +62,7 @@ defineExpose({ open });
       />
       <p v-else>正在生成地点码…</p>
     </div>
-    <p>手机扫描此地点码，登录预约账户后自动核验签到。重复扫码不会自动签退。</p>
+    <p>保存二维码并张贴在对应场地，供预约用户到场扫码签到。</p>
     <p v-if="loopback" class="muted">
       当前地址仅本机可访问。手机扫码请使用同一局域网或已部署的网站地址生成地点码。
     </p>
@@ -74,7 +76,7 @@ defineExpose({ open });
         class="button secondary"
         :href="image"
         download="campusshare-place.png"
-        >保存二维码</a
+        ><AppIcon name="download" :size="16" />保存二维码</a
       ><button class="button primary" @click="dialog?.close()">完成</button>
     </div>
   </dialog>

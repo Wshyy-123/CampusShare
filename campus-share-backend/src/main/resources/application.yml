@@ -33,7 +33,7 @@ campusshare:
 
 app:
   sports:
-    # 可签到窗口：[start - early, start + grace)，单位分钟；口径见 docs/api/sports-attendance.yaml
-    check-in-early-minutes: ${CAMPUSSHARE_SPORTS_CHECKIN_EARLY_MINUTES:0}
+    # 教室和体育地点码窗口包含起止时刻，预约结束时不能签到。
+    check-in-early-minutes: ${CAMPUSSHARE_SPORTS_CHECKIN_EARLY_MINUTES:5}
     check-in-grace-minutes: ${CAMPUSSHARE_SPORTS_CHECKIN_GRACE_MINUTES:15}
     no-show-cron: ${CAMPUSSHARE_SPORTS_NO_SHOW_CRON:0/10 * * * * ?}

@@ -8,5 +8,6 @@ public record ImportItemVO(
         String status, String reason, String expandedFrom, String code, String note,
         String scheduleId, String sourceBatchId, List<AffectedReservationVO> affectedReservations) {
 
-    public record AffectedReservationVO(String reservationId, String startAt, String endAt, String status) {}
+    public record AffectedReservationVO(String reservationId, String startAt, String endAt, String status,
+                                        boolean willCancel) {}
 }

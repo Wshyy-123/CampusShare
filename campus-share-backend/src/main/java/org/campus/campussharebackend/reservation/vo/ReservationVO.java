@@ -15,6 +15,8 @@ public record ReservationVO(
         String checkInAt,
         String checkOutAt,
         String cancelReason,
+        String reviewReason,
+        String applicationReason,
         String createdAt,
         CourseConflictDetails courseConflict) {
 }

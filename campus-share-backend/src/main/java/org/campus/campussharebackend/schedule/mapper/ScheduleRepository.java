@@ -7,6 +7,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 
 @Mapper
 public interface ScheduleRepository {
@@ -28,6 +29,16 @@ public interface ScheduleRepository {
     OpeningRecord findOpening(@Param("id") long id);
 
     BlockRecord findTeachingBlock(@Param("id") long id);
+
+    @Select("SELECT DISTINCT resource_id FROM resource_block WHERE block_type = 'TEACHING' AND source_batch_id IS NOT NULL")
+    List<Long> importedTeachingResourceIds();
+
+    @Select("""
+            SELECT id, resource_id, block_type, start_at, end_at, reason, source_batch_id
+            FROM resource_block WHERE block_type = 'TEACHING' AND source_batch_id IS NOT NULL
+            ORDER BY id
+            """)
+    List<BlockRecord> importedTeaching();
 
     int insertOpening(OpeningRecord record);
 

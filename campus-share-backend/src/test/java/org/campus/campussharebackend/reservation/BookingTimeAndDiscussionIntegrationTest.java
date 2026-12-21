@@ -32,7 +32,7 @@ class BookingTimeAndDiscussionIntegrationTest extends IntegrationTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"LIBRARY_SEAT", "CLASSROOM", "BADMINTON", "TABLE_TENNIS", "TENNIS", "DISCUSSION_ROOM"})
+    @ValueSource(strings = {"CLASSROOM", "BADMINTON", "TABLE_TENNIS", "TENNIS", "DISCUSSION_ROOM"})
     void rejectsPastStartEvenWhenEndIsInTheFuture(String type) throws Exception {
         jdbcTemplate.update("UPDATE resource SET resource_type=? WHERE id=401", type);
         create(now.minusMinutes(1), now.plusHours(1), "past-" + type)
@@ -41,7 +41,7 @@ class BookingTimeAndDiscussionIntegrationTest extends IntegrationTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"LIBRARY_SEAT", "CLASSROOM", "BADMINTON", "TABLE_TENNIS", "TENNIS", "DISCUSSION_ROOM"})
+    @ValueSource(strings = {"CLASSROOM", "BADMINTON", "TABLE_TENNIS", "TENNIS", "DISCUSSION_ROOM"})
     void availabilityNeverOffersEarlierThanServerNow(String type) throws Exception {
         jdbcTemplate.update("UPDATE resource SET resource_type=? WHERE id=401", type);
         mockMvc.perform(get("/api/v1/resources/401/availability").param("date", now.toLocalDate().toString()))
@@ -55,12 +55,60 @@ class BookingTimeAndDiscussionIntegrationTest extends IntegrationTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"LIBRARY_SEAT", "CLASSROOM", "BADMINTON", "TABLE_TENNIS", "TENNIS", "DISCUSSION_ROOM"})
-    void noResourceCanBeBookedForAnotherDay(String type) throws Exception {
+    @ValueSource(strings = {"CLASSROOM", "BADMINTON", "TABLE_TENNIS", "TENNIS", "DISCUSSION_ROOM"})
+    void hourlyResourcesCannotBeBookedForAnotherDay(String type) throws Exception {
         jdbcTemplate.update("UPDATE resource SET resource_type=? WHERE id=401",type);
         for(int days:new int[]{1,2}) create(now.plusDays(days),now.plusDays(days).plusHours(1),"future-"+type+days)
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("SAME_DAY_ONLY"));
         assertThat(count("SELECT COUNT(*) FROM reservation")).isZero();
+    }
+
+    @Test void tomorrowSeatUsesMorningDeadlineAndCannotEnterToday() throws Exception {
+        jdbcTemplate.update("UPDATE resource SET resource_type='LIBRARY_SEAT' WHERE id=401");
+        var day=now.toLocalDate().plusDays(1).atStartOfDay();
+        mockMvc.perform(get("/api/v1/resources/401/availability").param("date",day.toLocalDate().toString()))
+                .andExpect(jsonPath("$.data.availablePeriods.length()").value(1));
+        create(day,day.plusDays(1),"seat-tomorrow").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.arrivalDeadline").value(iso(day.plusHours(8))));
+        long id=jdbcTemplate.queryForObject("SELECT id FROM reservation WHERE resource_id=401",Long.class);
+        mockMvc.perform(post("/api/v1/library/reservations/"+id+"/check-in").with(csrf())
+            .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+            .content(objectMapper.writeValueAsString(java.util.Map.of("resourceId","401","source","CARD_SIMULATION"))))
+            .andExpect(status().isConflict());
+        when(clock.instant()).thenReturn(day.plusHours(7).plusMinutes(45).atZone(ZONE).toInstant());
+        mockMvc.perform(post("/api/v1/library/reservations/"+id+"/check-in").with(csrf())
+            .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+            .content(objectMapper.writeValueAsString(java.util.Map.of("resourceId","401","source","CARD_SIMULATION"))))
+            .andExpect(status().isOk());
+    }
+
+    @Test void dailySeatCannotBeBookedEarlyOrByHourOrTwoDaysAhead() throws Exception {
+        jdbcTemplate.update("UPDATE resource SET resource_type='LIBRARY_SEAT' WHERE id=401");
+        var day=now.toLocalDate().atStartOfDay();
+        create(now,now.plusHours(1),"seat-hour").andExpect(status().isBadRequest());
+        create(day.plusDays(2),day.plusDays(3),"seat-later").andExpect(status().isBadRequest());
+        when(clock.instant()).thenReturn(day.plusHours(6).plusMinutes(59).atZone(ZONE).toInstant());
+        create(day,day.plusDays(1),"seat-early").andExpect(status().isBadRequest());
+        when(clock.instant()).thenReturn(day.plusHours(7).atZone(ZONE).toInstant());
+        create(day,day.plusDays(1),"seat-seven").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.arrivalDeadline").value(iso(day.plusHours(8))));
+    }
+
+    @Test void insideReaderAutomaticallyChecksInOnlyToday() throws Exception {
+        jdbcTemplate.update("UPDATE resource SET resource_type='LIBRARY_SEAT' WHERE id=401");
+        var day=now.toLocalDate().atStartOfDay();
+        try {
+            mockMvc.perform(post("/api/v1/library/reservations/gate/enter").with(csrf())).andExpect(status().isOk());
+            create(day,day.plusDays(1),"seat-inside").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.status").value("CHECKED_IN"));
+            create(day.plusDays(1),day.plusDays(2),"seat-next-while-active")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SEAT_ALREADY_BOOKED"));
+            jdbcTemplate.update("UPDATE reservation SET status='COMPLETED' WHERE resource_id=401 AND client_request_id='seat-inside'");
+            create(day.plusDays(1),day.plusDays(2),"seat-next").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.status").value("RESERVED"));
+        } finally {
+            org.campus.campussharebackend.reservation.service.LibraryGate.set(1,now,false);
+        }
     }
 
     @Test void crossMidnightBookingIsRejectedButEndAtDayBoundaryIsAllowed() throws Exception {
@@ -72,7 +120,7 @@ class BookingTimeAndDiscussionIntegrationTest extends IntegrationTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"LIBRARY_SEAT", "CLASSROOM", "BADMINTON", "TABLE_TENNIS", "TENNIS", "DISCUSSION_ROOM"})
+    @ValueSource(strings = {"CLASSROOM", "BADMINTON", "TABLE_TENNIS", "TENNIS", "DISCUSSION_ROOM"})
     void remainingCurrentDayIsStillBookableForEveryResourceType(String type) throws Exception {
         jdbcTemplate.update("UPDATE resource SET resource_type=? WHERE id=401",type);
         create(now.plusMinutes(20),now.plusHours(1),"today-"+type)
@@ -157,7 +205,11 @@ class BookingTimeAndDiscussionIntegrationTest extends IntegrationTestBase {
         return mockMvc.perform(post("/api/v1/reservations").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body(start,end,key)));
     }
     private String body(LocalDateTime start,LocalDateTime end,String key) throws Exception {
-        return objectMapper.writeValueAsString(Map.of("resourceId","401","startTime",iso(start),"endTime",iso(end),"clientRequestId",key));
+        var payload = objectMapper.createObjectNode().put("resourceId", "401")
+                .put("startTime", iso(start)).put("endTime", iso(end)).put("clientRequestId", key);
+        String type = jdbcTemplate.queryForObject("SELECT resource_type FROM resource WHERE id=401", String.class);
+        if ("CLASSROOM".equals(type)) payload.put("applicationReason", "课程活动安排");
+        return objectMapper.writeValueAsString(payload);
     }
     private long count(String sql) { return jdbcTemplate.queryForObject(sql, Long.class); }
 }

@@ -36,8 +36,9 @@ const cancelledCount = computed(() => new Set(result.value?.items.flatMap((row) 
   row.affectedReservations.filter((booking) => booking.status === "CANCELLED").map((booking) => booking.reservationId),
 )).size);
 const previewCount = computed(() => new Set(preview.value?.items.flatMap((row) =>
-  row.status === "READY" ? row.affectedReservations.map((booking) => booking.reservationId) : [],
+  row.status === "READY" ? row.affectedReservations.filter((booking) => booking.willCancel).map((booking) => booking.reservationId) : [],
 )).size);
+const canConfirm = computed(() => !!preview.value?.summary.ready && !preview.value.summary.error);
 
 function clearPreview() {
   preview.value = null;
@@ -144,7 +145,7 @@ async function onFile(event: Event) {
 }
 
 async function runConfirm() {
-  if (busy.value || !submission || !preview.value?.summary.ready) return;
+  if (busy.value || !submission || !canConfirm.value) return;
   busy.value = "confirm";
   error.value = "";
   try {
@@ -203,6 +204,7 @@ defineExpose({ open });
       <p class="import-summary" role="status">
         <span>新增成功 <strong>{{ result.successCount }}</strong></span>
         <span>已存在 <strong>{{ result.duplicateCount }}</strong></span>
+        <span v-if="result.replacedCount != null">已替换旧安排 <strong>{{ result.replacedCount }}</strong></span>
         <span>错误 <strong>{{ result.errorCount }}</strong></span>
         <span>需处理 <strong>{{ result.pendingCount }}</strong></span>
         <span>已取消预约 <strong>{{ cancelledCount }}</strong></span>
@@ -230,6 +232,7 @@ defineExpose({ open });
       </form>
 
       <form v-else @submit.prevent="runConfirm">
+        <p class="muted">请上传完整的最新版课表。确认后，上一版中本次未保留的课程将从时段安排中移除。</p>
         <fieldset class="import-fields" :disabled="busy !== null">
           <div class="form-columns">
             <label class="form-field">导入类型
@@ -262,16 +265,18 @@ defineExpose({ open });
             <span>可导入 <strong>{{ preview.summary.ready }}</strong></span>
             <span>错误 <strong>{{ preview.summary.error }}</strong></span>
             <span>需处理 <strong>{{ preview.summary.pending }}</strong></span>
+            <span v-if="preview.replacedCount">将替换旧安排 <strong>{{ preview.replacedCount }}</strong></span>
             <span v-if="previewCount">预计取消预约 <strong>{{ previewCount }}</strong></span>
           </p>
-          <p class="muted">确认时系统会重新检查冲突。课程生效后，尚未开始且未使用的冲突预约会取消。</p>
+          <p v-if="preview.summary.error" class="error-message">文件有错误，修正后再导入。</p>
+          <p v-else class="muted">尚未开始且未签到的冲突预约会取消，已开始或已签到的预约需人工协调。</p>
           <ScheduleImportResults :items="preview.items" />
         </template>
         <p v-if="error" class="error-message" role="alert">{{ error }}</p>
         <div class="modal-actions">
           <button type="button" class="button secondary" :disabled="busy !== null" @click="close">关闭</button>
-          <button type="submit" class="button primary" :disabled="busy !== null || !preview?.summary.ready">
-            {{ busy === "confirm" ? "正在导入…" : "确认导入并处理冲突" }}
+          <button type="submit" class="button primary" :disabled="busy !== null || !canConfirm">
+            {{ busy === "confirm" ? "正在导入…" : "确认替换课表" }}
           </button>
         </div>
       </form>

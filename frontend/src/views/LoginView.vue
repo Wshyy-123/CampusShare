@@ -6,6 +6,7 @@ import { login, authState } from "../stores/auth";
 import { useCampus } from "../composables/useCampus";
 import { safeReturnPath } from "../utils/navigation";
 import AppIcon from "../components/common/AppIcon.vue";
+import ThemeToggle from "../components/common/ThemeToggle.vue";
 const router = useRouter();
 const route = useRoute();
 const campus = useCampus();
@@ -28,7 +29,8 @@ async function submit() {
   try {
     await login(form.account.trim(), form.password);
     campus.reset();
-    await router.replace(safeReturnPath(route.query.redirect));
+    const next = safeReturnPath(route.query.redirect);
+    await router.replace(next === "/resources" ? "/home" : next);
   } catch (exception) {
     error.value = errorMessage(exception);
   } finally {
@@ -38,22 +40,19 @@ async function submit() {
 </script>
 <template>
   <section class="login-layout">
-    <div class="page-intro login-intro">
-      <span class="eyebrow">YOUR CAMPUS, ON YOUR TERMS</span>
-      <h1>你的校园，<br /><span>有处可去。</span></h1>
-      <p>登录校享，安排下一次自习、讨论与运动。</p>
+    <div class="login-intro">
+      <div class="brand login-brand">
+        <span class="brand-mark" aria-hidden="true"><span /><span /><span /><span /></span>
+        <span>校享<span class="brand-en">CAMPUSSHARE</span></span>
+        <ThemeToggle />
+      </div>
       <div class="login-scenes">
         <img
-          src="/images/spaces/library.webp"
-          alt="图书馆场景示意"
-          width="1000"
-          height="640"
-        /><span>FOCUS. MEET. MOVE.</span>
-      </div>
-      <div class="login-features">
-        <span><AppIcon name="book" :size="16" /> 图书馆</span
-        ><span><AppIcon name="classroom" :size="16" /> 教室</span
-        ><span><AppIcon name="sport" :size="16" /> 体育场所</span>
+          src="/images/spaces/campus/campus.webp"
+          alt="校园湖畔的图书馆示意图"
+          width="1672"
+          height="940"
+        />
       </div>
     </div>
     <div v-if="campus.isDemo" class="panel login-panel">
@@ -66,9 +65,7 @@ async function submit() {
       >
     </div>
     <form v-else class="panel login-panel" @submit.prevent="submit">
-      <span class="eyebrow">WELCOME BACK</span>
-      <h2>登录校享</h2>
-      <p class="muted">欢迎回来，继续你的校园计划。</p>
+      <h1>登录</h1>
       <label class="form-field"
         >账号<input
           v-model="form.account"
@@ -94,7 +91,7 @@ async function submit() {
         {{ submitting ? "登录中…" : "登录" }}<AppIcon name="arrow" :size="17" />
       </button>
       <div class="demo-accounts">
-        <p class="muted">课程演示账号 · 点击填入</p>
+        <p class="muted">演示账号</p>
         <div>
           <button
             v-for="account in accounts"
@@ -110,7 +107,6 @@ async function submit() {
             {{ account.label }}
           </button>
         </div>
-        <p class="muted">演示账号密码：Campus@123；填写后点击登录。</p>
       </div>
     </form>
   </section>

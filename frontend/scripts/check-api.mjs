@@ -74,6 +74,7 @@ try {
   const requests = new Map();
   let csrf = 0;
   let dropNext = false;
+  let suspendNext = false;
   let rejectCsrf = false;
   let offlineLogout = false;
   let rejectAll = false;
@@ -217,6 +218,13 @@ try {
       postBodies.push(body);
       assert.equal(typeof body.resourceId, "string");
       assert.equal(body.userId, undefined);
+      if (suspendNext) {
+        suspendNext = false;
+        return new Response(JSON.stringify({
+          code: "BOOKING_SUSPENDED",
+          message: "预约权限暂停至 20:18",
+        }), { status: 403 });
+      }
       if (rejectCsrf) {
         rejectCsrf = false;
         return new Response(
@@ -329,6 +337,13 @@ try {
   );
   assert.equal(requests.size, 2);
   assert.ok(csrf >= 3);
+  suspendNext = true;
+  let dialogError = "";
+  const previousToast = campus.state.notice;
+  assert.equal(await campus.reserve(largeId, localDate(), 14, undefined, message => { dialogError = message; }), false);
+  assert.equal(dialogError, "预约权限暂停至 20:18");
+  assert.equal(campus.state.notice, previousToast);
+  assert.equal(requests.size, 2);
   await campus.loadBookings("COMPLETED", 1, 10);
   assert.equal(campus.state.bookingTotal, 0);
   assert.deepEqual(campus.state.bookings, []);
@@ -398,12 +413,17 @@ try {
       { path: "/bookings/:id", component: { render: () => null } },
     ],
   });
-  await router.push("/resources");
+  await router.push("/resources?kind=DISCUSSION_ROOM");
+  await router.isReady();
+  const library = await renderToString(createSSRApp({render:()=>h(App)}).use(router));
+  assert.ok(library.includes("多元空间预约") && library.includes("职达空间") && library.includes("静音舱"));
+  await router.push("/resources?kind=SPORTS");
   await router.isReady();
   const html = await renderToString(
     createSSRApp({ render: () => h(App) }).use(router),
   );
   assert.ok(html.includes("接口羽毛球场"));
+  assert.ok(html.includes('aria-label="收藏 接口羽毛球场"'), "场地卡片直接显示收藏入口");
   assert.ok(html.includes("sync-status"));
   assert.ok(!html.includes("前端交互演示"));
   assert.ok(!html.includes('href="/admin/schedules"'));

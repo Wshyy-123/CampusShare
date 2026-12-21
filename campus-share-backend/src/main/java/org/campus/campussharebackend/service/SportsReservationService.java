@@ -57,11 +57,12 @@ public class SportsReservationService {
     @Transactional
     public void cancel(long userId, long reservationId) {
         LockedReservation locked = lock(userId, reservationId);
-        if (!isSportsResource(locked.resource().getResourceType())
+        boolean seat = "LIBRARY_SEAT".equals(locked.resource().getResourceType());
+        boolean multi=org.campus.campussharebackend.reservation.service.LibrarySpaces.supports(locked.resource().getResourceType());
+        if (!seat && !multi && !isSportsResource(locked.resource().getResourceType())
                 && !"CLASSROOM".equals(locked.resource().getResourceType())
-                && !"DISCUSSION_ROOM".equals(locked.resource().getResourceType())) {
-            throw new BusinessException(409, "INVALID_STATE", "仅讨论室、教室和体育预约支持使用前主动取消，座位不可主动取消");
-        }
+                && !"DISCUSSION_ROOM".equals(locked.resource().getResourceType()))
+            throw new BusinessException(409, "INVALID_STATE", "不支持取消该资源");
         Reservation reservation = locked.reservation();
 
         if (STATUS_CANCELLED.equals(reservation.getStatus())) {
@@ -71,15 +72,21 @@ public class SportsReservationService {
             }
             throw new BusinessException(409, "INVALID_STATE", "预约已因未到或停用等原因取消，不能改为本人取消");
         }
-        if (!STATUS_RESERVED.equals(reservation.getStatus())) {
+        boolean pending = "PENDING_APPROVAL".equals(reservation.getStatus());
+        if (!pending && !STATUS_RESERVED.equals(reservation.getStatus())) {
             throw new BusinessException(409, "INVALID_STATE", cancelBlockedMessage(reservation.getStatus()));
         }
 
         LocalDateTime now = now();
-        if (!canCancel(reservation, now)) {
-            throw new BusinessException(409, "INVALID_STATE", "预约已到开始时间，不能按使用前规则取消");
+        if (pending ? !now.isBefore(reservation.getStartAt())
+                : seat ? org.campus.campussharebackend.lifecycle.SeatArrivalDeadline.expired(
+                reservation.getAcceptedAt(), reservation.getStartAt(), reservation.getEndAt(), now)
+                : multi ? !now.isBefore(reservation.getStartAt().plusMinutes(15)) : !canCancel(reservation, now)) {
+            throw new BusinessException(409, "INVALID_STATE", "已过取消截止时间");
         }
-        if (reservationMapper.cancelIfReserved(reservationId, REASON_USER_CANCEL, now) != 1) {
+        int changed = pending ? reservationMapper.cancelPendingApproval(reservationId, REASON_USER_CANCEL, now)
+                : reservationMapper.cancelIfReserved(reservationId, REASON_USER_CANCEL, now);
+        if (changed != 1) {
             throw new BusinessException(409, "INVALID_STATE", "预约状态已变化，请刷新后重试");
         }
         recordEvent(reservationId, "CANCELLED", userId, now, REASON_USER_CANCEL);

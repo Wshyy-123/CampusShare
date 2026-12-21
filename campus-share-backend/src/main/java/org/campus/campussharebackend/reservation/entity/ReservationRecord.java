@@ -14,6 +14,8 @@ public class ReservationRecord {
     private LocalDateTime arrivalDeadline;
     private String status;
     private String cancelReason;
+    private String reviewReason;
+    private String applicationReason;
     private LocalDateTime checkInAt;
     private LocalDateTime checkOutAt;
     private LocalDateTime createdAt;
@@ -97,6 +99,22 @@ public class ReservationRecord {
 
     public void setCancelReason(String cancelReason) {
         this.cancelReason = cancelReason;
+    }
+
+    public String getReviewReason() {
+        return reviewReason;
+    }
+
+    public void setReviewReason(String reviewReason) {
+        this.reviewReason = reviewReason;
+    }
+
+    public String getApplicationReason() {
+        return applicationReason;
+    }
+
+    public void setApplicationReason(String applicationReason) {
+        this.applicationReason = applicationReason;
     }
 
     public LocalDateTime getCheckInAt() {

@@ -240,8 +240,8 @@ paths:
   /admin/schedule-imports/preview:
     post:
       operationId: previewScheduleImport
-      summary: 预览课表补导，返回文件行、展开时段和预计受影响预约
-      description: 预览为只读。未开始且未到场的冲突预约可以取消，已开始或已到场的预约会使相应课程行标为 PENDING。
+      summary: 预览整份课表替换，返回展开时段、待替换数量和受影响预约
+      description: 预览为只读。文件必须完整且无数据错误。已开始或已到场的冲突预约会在逐行结果中提示人工协调。
       requestBody:
         required: true
         content:
@@ -249,7 +249,7 @@ paths:
             schema: {$ref: '#/components/schemas/ImportPreviewRequest'}
       responses:
         '200':
-          description: 返回逐行预览，READY 行可确认，ERROR 和 PENDING 行需要修正或处理。
+          description: 返回逐行预览。整份文件通过校验后可确认替换。
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ImportPreviewResponse'}
@@ -261,12 +261,14 @@ paths:
   /admin/schedule-imports/confirm:
     post:
       operationId: confirmScheduleImport
-      summary: 确认补导，复核预约并记录逐行结果
+      summary: 确认最新版课表，复核预约并记录逐行结果
       description: |
-        在资源锁内按 [开始, 结束) 复核。到达预约开始时间、状态为 CHECKED_IN 或已有签到时间的预约受保护。
-        课程、预约取消、历史及批次结果在同一事务提交。冲突可取消时标记 COURSE_CONFLICT，不记未到违规。
-        相同资源、起止和规范化课程说明复用原教学占用。不同教学、外部或停用占用重叠标为 PENDING。
-        有效课程行可和 ERROR/PENDING 行一起返回；实际写入任一步骤失败会回滚整次确认。
+        按导入确认顺序应用完整文件。历次文件导入的课程以本次为准，移除未保留的旧占用；
+        相同资源、起止和说明复用原记录；与新课表冲突的手工教学占用以新课表为准。
+        开放安排、外部占用和停用仍独立生效。被替换的记录保留在时段操作历史。
+        尚未开始且未签到的冲突预约按 COURSE_CONFLICT 取消，不记未到违规。
+        已开始或已签到的预约保留，课程正常导入，结果列出需要人工协调的记录。
+        文件存在错误或内部课程冲突时不应用替换；实际写入失败时回滚课程、预约和审计变更。
         同一管理员复用 clientRequestId 和相同请求内容时返回已保存结果，旧客户端可省略编号。
       requestBody:
         required: true
@@ -420,6 +422,7 @@ components:
         config: {$ref: '#/components/schemas/ImportConfig'}
         rows:
           type: array
+          minItems: 1
           items: {$ref: '#/components/schemas/ImportRow'}
     ImportItem:
       type: object
@@ -435,7 +438,7 @@ components:
         expandedFrom: {type: string, nullable: true, description: 周期展开来源说明}
         code:
           type: string
-          enum: [READY, WILL_CANCEL, IMPORTED, ALREADY_IMPORTED, INVALID_ROW, RESERVATION_PROTECTED, BLOCK_OVERLAP]
+          enum: [READY, WILL_CANCEL, IMPORTED, ALREADY_IMPORTED, INVALID_ROW, RESERVATION_PROTECTED, FILE_OVERLAP, BATCH_INVALID, BLOCK_OVERLAP]
         note: {type: string, nullable: true}
         scheduleId: {type: string, nullable: true}
         sourceBatchId: {type: string, nullable: true}
@@ -448,7 +451,8 @@ components:
               reservationId: {type: string}
               startAt: {type: string, format: date-time}
               endAt: {type: string, format: date-time}
-              status: {type: string, enum: [RESERVED, CHECKED_IN, CANCELLED]}
+              status: {type: string, enum: [PENDING_APPROVAL, RESERVED, CHECKED_IN, CANCELLED]}
+              willCancel: {type: boolean, description: 预览中标记确认时预计取消的预约}
     ImportPreviewResponse:
       type: object
       required: [code, message, data, requestId]
@@ -459,6 +463,7 @@ components:
           type: object
           required: [summary, items]
           properties:
+            replacedCount: {type: integer, description: 预计移除或替换的旧教学占用数}
             summary:
               type: object
               required: [total, ready, error, pending]
@@ -480,6 +485,7 @@ components:
         errorCount: {type: integer}
         pendingCount: {type: integer}
         duplicateCount: {type: integer, description: 已存在并复用的教学占用数}
+        replacedCount: {type: integer, nullable: true, description: 本批次移除或替换的旧教学占用数}
         written:
           type: array
           items:

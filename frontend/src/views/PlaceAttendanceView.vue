@@ -7,6 +7,7 @@ import { resourceToSpace, reservationToBooking } from "../api/campusApi";
 import { useCampus } from "../composables/useCampus";
 import { authState } from "../stores/auth";
 import type { PlaceAttendance } from "../types/api";
+import { attendanceHint, canCheckInAtVenue } from "../utils/attendancePresentation";
 import StatusBadge from "../components/StatusBadge.vue";
 const route = useRoute();
 const campus = useCampus();
@@ -81,17 +82,7 @@ async function autoCheckIn() {
     notice.value = "你已签到。重复扫码不会转为签退。";
     return;
   }
-  if (current.status !== "RESERVED") return;
-  const now = Date.now() + offset;
-  if (
-    now < Date.parse(current.startTime) ||
-    now >=
-      Math.min(
-        Date.parse(current.endTime),
-        Date.parse(current.startTime) + 15 * 60000,
-      )
-  )
-    return;
+  if (!canCheckInAtVenue(current, Date.now() + offset)) return;
   const key = `${authState.user?.id}/${current.reservationId}`;
   if (attempted === key) return;
   attempted = key;
@@ -194,21 +185,8 @@ onBeforeUnmount(() => {
         >
           预约已经结束，不能再签到。
         </p>
-        <p
-          v-else-if="
-            booking.status === 'RESERVED' &&
-            serverNow < Date.parse(booking.startTime)
-          "
-        >
-          预约尚未开始。到开始时间后可重新核验。
-        </p>
-        <p
-          v-else-if="
-            booking.status === 'RESERVED' &&
-            serverNow >= Date.parse(booking.startTime) + 15 * 60000
-          "
-        >
-          签到期限已过，请查看预约处理结果。
+        <p v-else-if="booking.status === 'RESERVED'">
+          {{ attendanceHint(booking, serverNow) }}
         </p>
         <button
           v-if="canSignOut"
@@ -219,6 +197,7 @@ onBeforeUnmount(() => {
           记录签退
         </button>
         <RouterLink
+          v-if="authState.user?.role !== 'RESOURCE_ADMIN'"
           class="button secondary"
           :to="`/bookings/${booking.reservationId}`"
           >预约详情</RouterLink
@@ -237,7 +216,8 @@ onBeforeUnmount(() => {
         @click="retry"
       >
         重新核验</button
-      ><RouterLink class="button secondary" to="/bookings">我的预约</RouterLink>
+      ><RouterLink v-if="authState.user?.role === 'RESOURCE_ADMIN'" class="button secondary" to="/admin/reservations">预约查询</RouterLink>
+      <RouterLink v-else class="button secondary" to="/bookings">我的预约</RouterLink>
     </div>
   </section>
 </template>

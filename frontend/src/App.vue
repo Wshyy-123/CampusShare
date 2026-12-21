@@ -1,28 +1,59 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
-import { RouterLink, RouterView, useRoute } from "vue-router";
+import { computed, onMounted, ref, watchPostEffect } from "vue";
+import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
 import AppIcon from "./components/common/AppIcon.vue";
+import AdminReviewReminder from "./components/AdminReviewReminder.vue";
+import ThemeToggle from "./components/common/ThemeToggle.vue";
 import { useCampus, notify } from "./composables/useCampus";
 import { authState, logout, roleLabel } from "./stores/auth";
-import { useRouter } from "vue-router";
+import { navigationPages } from "./config/pages";
+import { shouldShowGuide, snoozeGuide } from "./utils/loginGuide";
 
 const { state, activeBookings, isDemo, initialize } = useCampus();
 onMounted(() => {
   if (isDemo || authState.user) void initialize();
 });
 const route = useRoute();
+const showWorkspace = computed(
+  () => route.name !== "login" && (isDemo || !!authState.user),
+);
+const isAdmin = computed(() => !isDemo && authState.user?.role === "RESOURCE_ADMIN");
 const scopeDialog = ref<HTMLDialogElement | null>(null);
-import { navigationPages } from "./config/pages";
 const campus = useCampus();
 const router = useRouter();
 const signingOut = ref(false);
+// Only an explicit login queues the guide. Wait for its destination to render.
+watchPostEffect(() => {
+  const dialog = scopeDialog.value;
+  if (!dialog || isDemo) return;
+  const user = authState.user;
+  if (!user || route.name === "login") {
+    if (dialog.open) dialog.close();
+    return;
+  }
+  if (!authState.loginGuidePending) return;
+  authState.loginGuidePending = false;
+  if (!dialog.open && shouldShowGuide(user.id)) dialog.showModal();
+});
+
+function dismissGuide(period?: "today" | "week") {
+  if (period && authState.user && !snoozeGuide(authState.user.id, period)) {
+    notify("浏览器未能保存设置，下次登录时仍会显示说明。");
+  }
+  scopeDialog.value?.close();
+}
 const nav = computed(() =>
   navigationPages.filter(
     (page) =>
       isDemo ||
       !("roles" in page) ||
       (authState.user && page.roles?.includes(authState.user.role)),
-  ),
+  ).map((page) => ({
+    ...page,
+    label: authState.user?.role === "RESOURCE_ADMIN" && "adminLabel" in page
+      ? page.adminLabel
+      : page.label,
+  })),
 );
 async function signOut() {
   signingOut.value = true;
@@ -41,36 +72,27 @@ async function signOut() {
 <template>
   <a class="skip-link" href="#main-content">跳转到内容</a>
   <div class="app-shell" :class="{ 'place-code-print': route.name === 'place-code-print' }">
-    <aside class="sidebar">
-      <RouterLink class="brand" to="/resources" aria-label="校享首页"
+    <aside v-if="showWorkspace" class="sidebar">
+      <RouterLink class="brand" to="/home" aria-label="校享首页"
         ><span class="brand-mark"><span /><span /><span /><span /></span
         ><span>校享<span class="brand-en">CAMPUSSHARE</span></span></RouterLink
       >
-      <div class="workspace-label">校园工作台 <span>WORKSPACE</span></div>
       <nav class="main-nav" aria-label="主导航">
         <RouterLink v-for="item in nav" :key="item.to" :to="item.to"
-          ><AppIcon :name="item.icon" /><span>{{ item.label }}</span
+          ><AppIcon :name="item.icon" class="nav-icon" /><span>{{ item.label }}</span
           ><span v-if="isDemo && item.to === '/bookings'" class="nav-count">{{
             activeBookings.length
           }}</span></RouterLink
         >
       </nav>
-      <button class="scope-link" @click="scopeDialog?.showModal()">
-        <AppIcon name="info" :size="17" /> 使用说明
-        <AppIcon name="chevron" :size="15" />
-      </button>
       <div class="sidebar-footer">
-        <span class="small-brand">C.</span
-        ><span>校园公共场地预约平台<small>第四组 · 课程项目</small></span>
+        <span class="small-brand" aria-hidden="true">C.</span>
+        <span>校园公共场地预约平台</span>
       </div>
     </aside>
-    <div class="main-shell">
-      <header class="topbar">
-        <div class="breadcrumb">
-          校园空间 <AppIcon name="chevron" :size="13" /><span>{{
-            route.meta.title
-          }}</span>
-        </div>
+    <div class="main-shell" :class="{ 'login-shell': route.name === 'login' }">
+      <header v-if="showWorkspace" class="topbar">
+        <AdminReviewReminder v-if="isAdmin" />
         <div
           v-if="!isDemo && authState.user"
           class="sync-status"
@@ -80,34 +102,22 @@ async function signOut() {
             state.error ? "同步异常" : state.ready ? "已同步" : "正在同步"
           }}
         </div>
+        <ThemeToggle />
         <div class="profile">
-          <span class="profile-name"
-            >{{
-              isDemo ? "演示访客" : (authState.user?.displayName ?? "未登录")
-            }}
-            <small>{{
-              isDemo
-                ? "学生视角"
-                : authState.user
-                  ? roleLabel(authState.user.role)
-                  : "欢迎使用"
-            }}</small></span
-          ><span class="avatar">{{
-            isDemo ? "访" : (authState.user?.displayName?.slice(0, 1) ?? "客")
-          }}</span
-          ><button
+          <span class="profile-name" :class="{ 'profile-admin-name': isAdmin, 'profile-demo-name': isDemo }">
+            {{ isDemo ? "演示访客" : isAdmin ? "资源管理员" : authState.user?.displayName }}
+            <small v-if="isDemo">学生视角</small>
+            <small v-else-if="authState.user && !isAdmin">{{ roleLabel(authState.user.role) }}</small>
+          </span>
+          <span v-if="isDemo" class="avatar" aria-hidden="true">访</span>
+          <button
             v-if="!isDemo && authState.user"
             class="button secondary session-button"
             :disabled="signingOut"
             @click="signOut"
           >
-            {{ signingOut ? "退出中…" : "退出" }}</button
-          ><RouterLink
-            v-else-if="!isDemo && route.path !== '/login'"
-            class="button secondary session-button"
-            to="/login"
-            >登录</RouterLink
-          >
+            {{ signingOut ? "退出中…" : "退出" }}
+          </button>
         </div>
       </header>
       <div v-if="isDemo" class="demo-banner">
@@ -128,28 +138,6 @@ async function signOut() {
         </div>
         <RouterView :key="route.path" />
       </main>
-      <footer class="page-footer">
-        <span
-          >校享 CampusShare
-          <span class="footer-divider">/</span> 让校园空间被好好使用</span
-        >
-        <span class="photo-credit"
-          >场景图片仅作示意 ·
-          <a
-            href="https://unsplash.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            >Unsplash</a
-          >
-          /
-          <a
-            href="https://www.pexels.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            >Pexels</a
-          ></span
-        >
-      </footer>
     </div>
     <div v-if="state.notice" class="toast" role="status">
       <AppIcon name="info" :size="18" />{{ state.notice }}
@@ -158,65 +146,67 @@ async function signOut() {
       ref="scopeDialog"
       class="modal scope-modal"
       aria-labelledby="scope-title"
-      @click="
-        (event) => {
-          if (event.target === scopeDialog) scopeDialog?.close();
-        }
-      "
+      aria-describedby="scope-intro"
+      @click.self="dismissGuide()"
     >
-      <div class="modal-heading">
-        <div>
-          <span class="eyebrow">CAMPUS GUIDE</span>
-          <h2 id="scope-title">预约与使用说明</h2>
+      <div class="guide-content">
+        <div class="modal-heading">
+          <div>
+            <span class="eyebrow">CAMPUS GUIDE</span>
+            <h2 id="scope-title">预约使用说明</h2>
+          </div>
+          <button
+            type="button"
+            class="icon-button"
+            aria-label="关闭说明"
+            @click="dismissGuide()"
+          >
+            <AppIcon name="close" />
+          </button>
         </div>
-        <button
-          class="icon-button"
-          aria-label="关闭说明"
-          @click="scopeDialog?.close()"
-        >
-          <AppIcon name="close" />
-        </button>
-      </div>
-      <p class="muted">
-        统一预约校园里的座位、教室与运动场地。页面中的场地与账号为课程模拟数据。
-      </p>
-      <div class="scope-item">
-        <AppIcon name="book" />
-        <div>
-          <strong>图书馆座位</strong>
-          <p>
-            预约成功起30分钟内模拟刷卡入场；刷卡离场后立即结束使用并释放座位，不支持主动取消。
-          </p>
+        <p id="scope-intro" class="muted">
+          {{ authState.user?.role === "RESOURCE_ADMIN"
+            ? "管理员可维护场地和课表、查询预约。预约请使用学生或教师账号。"
+            : "图书馆可约今明两天，教室与体育场地仅限当天。" }}
+        </p>
+        <div class="scope-item">
+          <AppIcon name="book" />
+          <div>
+            <strong>图书馆座位</strong>
+            <p>
+              每日 07:00 开放今天和明天的座位。馆内预约当天自动签到，馆外以详情的到馆期限为准。次日预约须次日 08:00 前入馆。签到前且未到截止时间可取消，暂离保留 60 分钟。
+            </p>
+          </div>
+        </div>
+        <div class="scope-item">
+          <AppIcon name="classroom" />
+          <div>
+            <strong>教室与体育场地</strong>
+            <p>
+              开始前且未签到可取消。预约开始前 5 分钟至开始后 15 分钟，可用预约账号扫描现场地点码签到，须在预约结束前完成。逾期未签到会自动取消。
+            </p>
+          </div>
+        </div>
+        <div class="scope-item">
+          <AppIcon name="calendar" />
+          <div>
+            <strong>图书馆多元空间</strong>
+            <p>
+              研讨间、职达空间和静音舱每天合计限约一次。开始前后 15 分钟签到，累计 3 次违约暂停多元空间预约 7 天。
+            </p>
+          </div>
+        </div>
+        <p v-if="isDemo" class="inline-note">
+          当前为演示模式，操作仅保存在当前页面。
+        </p>
+        <div class="guide-actions">
+          <template v-if="!isDemo">
+            <button type="button" class="button secondary" @click="dismissGuide('today')">今日不再提示</button>
+            <button type="button" class="button secondary" @click="dismissGuide('week')">七天不再提示</button>
+          </template>
+          <button type="button" class="button primary" @click="dismissGuide()">关闭</button>
         </div>
       </div>
-      <div class="scope-item">
-        <AppIcon name="classroom" />
-        <div>
-          <strong>教室与体育场地</strong>
-          <p>
-            使用前可以取消。开始后15分钟内，使用预约账户扫描对应地点码签到；已签到的预约到期自动完成。
-          </p>
-        </div>
-      </div>
-      <div class="scope-item">
-        <AppIcon name="calendar" />
-        <div>
-          <strong>讨论室</strong>
-          <p>
-            所有场地仅支持当天尚未开始的时段。讨论室按整间预约，开始前可取消。教学、外部占用与停用安排不能预约。
-          </p>
-        </div>
-      </div>
-      <p class="inline-note">
-        {{
-          isDemo
-            ? "当前是演示模式，操作仅保存在当前页面；真实签到和管理操作需要连接后端。"
-            : "当前已连接项目后端。手机扫码需要手机可访问的网站地址；图书馆刷卡使用模拟入口。"
-        }}
-      </p>
-      <button class="button primary full-width" @click="scopeDialog?.close()">
-        开始浏览
-      </button>
     </dialog>
   </div>
 </template>

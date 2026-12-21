@@ -7,7 +7,7 @@ import { useCampus, notify } from "../composables/useCampus";
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: "/", redirect: "/resources" },
+    { path: "/", redirect: "/home" },
     ...navigationPages.map((page) => ({
       path: page.to,
       name: page.name,
@@ -30,8 +30,9 @@ const router = createRouter({
     },
     {
       path: "/bookings/:id",
+      name: "booking-detail",
       component: () => import("../views/ReservationDetailView.vue"),
-      meta: { title: "预约详情" },
+      meta: { title: "预约详情", roles: ["STUDENT", "TEACHER"] },
     },
     {
       path: "/places/:id",
@@ -43,6 +44,13 @@ const router = createRouter({
     {
       path: "/reservations/:id",
       redirect: (to) => `/bookings/${String(to.params.id)}`,
+    },
+    {
+      path: "/admin/schedules",
+      redirect: (to) => ({
+        name: "resource-management",
+        query: { ...to.query, view: "schedules" },
+      }),
     },
     { path: "/:pathMatch(.*)*", redirect: "/resources" },
   ],
@@ -71,6 +79,10 @@ router.beforeEach(async (to) => {
     Array.isArray(to.meta.roles) &&
     !to.meta.roles.includes(authState.user.role)
   ) {
+    if (authState.user.role === "RESOURCE_ADMIN" &&
+        (to.name === "home" || to.name === "bookings" || to.name === "booking-detail")) {
+      return { name: to.name==="home" ? "admin-overview" : "admin-reservations", replace: true };
+    }
     notify("当前账号无权访问该页面。");
     return "/resources";
   }

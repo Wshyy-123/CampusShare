@@ -10,6 +10,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.campus.campussharebackend.support.IntegrationTestBase;
+import org.campus.campussharebackend.config.SportsProperties;
 import org.campus.campussharebackend.job.VenueLifecycleJob;
 import org.campus.campussharebackend.mapper.ReservationMapper;
 import org.campus.campussharebackend.reservation.mapper.ReservationRepository;
@@ -28,6 +29,7 @@ class VenueAttendanceIntegrationTest extends IntegrationTestBase {
  }
  @Autowired SportsNoShowService lifecycle;
  @Autowired ReservationMapper mapper;
+ @Autowired SportsProperties sportsProperties;
  @Autowired @Qualifier("lifecycleClock") Clock clock;
  @MockitoSpyBean ReservationRepository history;
  @AfterEach void restoreType(){jdbcTemplate.update("UPDATE resource SET resource_type='TENNIS' WHERE id=401");}
@@ -68,9 +70,22 @@ class VenueAttendanceIntegrationTest extends IntegrationTestBase {
   seedTeachingBlock(201,NOW,NOW.plusHours(1));action(id,"check-in",201).andExpect(status().isConflict());assertThat(state(id)).isEqualTo("RESERVED");
  }
  @Test void classroomScanWorksAndRepeatedScanDoesNotSignOut()throws Exception{
-  jdbcTemplate.update("UPDATE resource SET resource_type='CLASSROOM' WHERE id=401");long id=booking(401,"RESERVED",0,60);
+  jdbcTemplate.update("UPDATE resource SET resource_type='CLASSROOM' WHERE id=401");long id=booking(401,"RESERVED",5,65);
+  mockMvc.perform(get("/api/v1/places/401")).andExpect(status().isOk())
+   .andExpect(jsonPath("$.data.reservation.reservationId").value(Long.toString(id)));
   action(id,"check-in",401).andExpect(status().isOk());action(id,"check-in",401).andExpect(status().isOk());
   action(id,"check-out",401).andExpect(status().isConflict());assertThat(state(id)).isEqualTo("CHECKED_IN");assertThat(count("reservation_event")).isEqualTo(1);
+ }
+ @Test void sportsPlaceOnlyFindsUpcomingBookingWithinFiveMinutes()throws Exception{
+  long id=booking(201,"RESERVED",6,66);
+  mockMvc.perform(get("/api/v1/places/201")).andExpect(status().isOk())
+   .andExpect(jsonPath("$.data.reservation").isEmpty());
+  action(id,"check-in",201).andExpect(status().isConflict());
+  jdbcTemplate.update("UPDATE reservation SET start_at=? WHERE id=?",NOW.plusMinutes(5),id);
+  mockMvc.perform(get("/api/v1/places/201")).andExpect(status().isOk())
+   .andExpect(jsonPath("$.data.reservation.reservationId").value(Long.toString(id)));
+  action(id,"check-in",201).andExpect(status().isOk());
+  assertThat(state(id)).isEqualTo("CHECKED_IN");
  }
  @Test void checkedInSportsCompletesAtEndWithoutInventingSignOut(){
   long id=booking(201,"CHECKED_IN",-60,0);assertThat(lifecycle.complete(id)).isTrue();assertThat(lifecycle.complete(id)).isFalse();
@@ -79,11 +94,11 @@ class VenueAttendanceIntegrationTest extends IntegrationTestBase {
  }
  @Test void classroomCompletesAndNoShowDoesNotPenalizeClassroom(){
   jdbcTemplate.update("UPDATE resource SET resource_type='CLASSROOM' WHERE id=401");
-  long used=booking(401,"CHECKED_IN",-60,0);long absent=booking(401,"RESERVED",-15,45);
+  long used=booking(401,"CHECKED_IN",-60,0);long absent=booking(401,"RESERVED",-16,45);
   assertThat(lifecycle.complete(used)).isTrue();assertThat(lifecycle.handle(absent)).isTrue();assertThat(state(absent)).isEqualTo("CANCELLED");assertThat(count("violation_record")).isZero();
  }
- @Test void sportsNoShowAtExactlyFifteenMinutesPenalizesOnlyOnce(){
-  long id=booking(201,"RESERVED",-15,45);assertThat(lifecycle.handle(id)).isTrue();assertThat(lifecycle.handle(id)).isFalse();
+ @Test void sportsNoShowAfterFifteenMinutesPenalizesOnlyOnce(){
+  long id=booking(201,"RESERVED",-16,45);assertThat(lifecycle.handle(id)).isTrue();assertThat(lifecycle.handle(id)).isFalse();
   assertThat(count("violation_record")).isEqualTo(1);assertThat(count("reservation_event")).isEqualTo(1);
  }
  @Test void manualSignOutAfterAutomaticEndRecordsTimeWithoutDoubleCompletion()throws Exception{
@@ -95,19 +110,19 @@ class VenueAttendanceIntegrationTest extends IntegrationTestBase {
  }
  @Test void venueJobNeverCompletesSeatsOrDiscussionRooms(){
   long seat=booking(101,"CHECKED_IN",-60,0);jdbcTemplate.update("UPDATE resource SET resource_type='DISCUSSION_ROOM' WHERE id=401");long room=booking(401,"CHECKED_IN",-60,0);
-  new VenueLifecycleJob(mapper,lifecycle,clock).scan();assertThat(state(seat)).isEqualTo("CHECKED_IN");assertThat(state(room)).isEqualTo("CHECKED_IN");
+  new VenueLifecycleJob(mapper,lifecycle,clock,sportsProperties).scan();assertThat(state(seat)).isEqualTo("CHECKED_IN");assertThat(state(room)).isEqualTo("CHECKED_IN");
  }
  @Test void paginatedJobCatchesUpMoreThanOneHundredRows(){
-  for(int i=0;i<105;i++)booking(201,"RESERVED",-15,45);
-  var job=new VenueLifecycleJob(mapper,lifecycle,clock);job.scan();job.scan();
+  for(int i=0;i<105;i++)booking(201,"RESERVED",-16,45);
+  var job=new VenueLifecycleJob(mapper,lifecycle,clock,sportsProperties);job.scan();job.scan();
   assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM reservation WHERE status='CANCELLED'",Integer.class)).isEqualTo(105);
   assertThat(count("violation_record")).isEqualTo(105);assertThat(count("reservation_event")).isEqualTo(105);
  }
  @Test void eventFailureRollsBackCancellationAndNextScanRetries(){
-  long id=booking(201,"RESERVED",-15,45);
+  long id=booking(201,"RESERVED",-16,45);
   doThrow(new IllegalStateException("audit unavailable")).when(history).insertEvent(eq(id),anyString(),isNull(),any(),anyString(),anyString());
-  new VenueLifecycleJob(mapper,lifecycle,clock).scan();assertThat(state(id)).isEqualTo("RESERVED");assertThat(count("violation_record")).isZero();
-  reset(history);new VenueLifecycleJob(mapper,lifecycle,clock).scan();assertThat(state(id)).isEqualTo("CANCELLED");assertThat(count("violation_record")).isEqualTo(1);
+  new VenueLifecycleJob(mapper,lifecycle,clock,sportsProperties).scan();assertThat(state(id)).isEqualTo("RESERVED");assertThat(count("violation_record")).isZero();
+  reset(history);new VenueLifecycleJob(mapper,lifecycle,clock,sportsProperties).scan();assertThat(state(id)).isEqualTo("CANCELLED");assertThat(count("violation_record")).isEqualTo(1);
  }
  @Test void concurrentEndAndSignOutProduceOneCompletion()throws Exception{
   long id=booking(201,"CHECKED_IN",-60,0);var go=new CountDownLatch(1);
@@ -120,11 +135,13 @@ class VenueAttendanceIntegrationTest extends IntegrationTestBase {
  }
  @Test void checkInAtDeadlineRacesSafelyWithNoShow()throws Exception{
   long id=booking(201,"RESERVED",-15,45);var go=new CountDownLatch(1);
+  new VenueLifecycleJob(mapper,lifecycle,clock,sportsProperties).scan();
+  assertThat(state(id)).isEqualTo("RESERVED");
   try(var pool=Executors.newFixedThreadPool(2)){
    var noShow=pool.submit(()->{go.await();return lifecycle.handle(id);});
    var scan=pool.submit(()->{go.await();return mockMvc.perform(post("/api/v1/reservations/"+id+"/check-in").with(user("student01")).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(scan(201))).andReturn().getResponse().getStatus();});
-   go.countDown();assertThat(noShow.get(10,TimeUnit.SECONDS)).isTrue();assertThat(scan.get(10,TimeUnit.SECONDS)).isEqualTo(409);
+   go.countDown();assertThat(noShow.get(10,TimeUnit.SECONDS)).isFalse();assertThat(scan.get(10,TimeUnit.SECONDS)).isEqualTo(200);
   }
-  assertThat(state(id)).isEqualTo("CANCELLED");assertThat(count("violation_record")).isEqualTo(1);
+  assertThat(state(id)).isEqualTo("CHECKED_IN");assertThat(count("violation_record")).isZero();
  }
 }

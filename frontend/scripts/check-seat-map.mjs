@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
+import { createSSRApp, h } from "vue";
+import { renderToString } from "@vue/server-renderer";
 
 const server = await createServer({
   // Keep SSR checks from invalidating the running development server cache.
@@ -24,6 +26,38 @@ try {
   assert.ok(!validBookingRange(day, 7, 9));
   assert.ok(!validBookingRange(day, 10, 9));
   assert.ok(!validBookingRange(dateAfter(1), 9, 10));
+
+  const { timelineSegments, pickTimelineRange } = await server.ssrLoadModule("/src/utils/bookingTimeline.ts");
+  const available = [{ start: 8, end: 12 }, { start: 13, end: 18 }];
+  const blocks = [{ start: 9, end: 10 }, { start: 12, end: 13 }];
+  assert.deepEqual(
+    timelineSegments(available, blocks, 10.5, false).map(({ start, end, style }) => [start, end, style]),
+    [[0, 10.5, "past"], [10.5, 12, "free"], [12, 13, "occupied"],
+      [13, 18, "free"], [18, 24, "closed"]],
+  );
+  assert.deepEqual(timelineSegments(available, blocks, 10.5, true), [
+    { start: 0, end: 10.5, style: "past" }, { start: 10.5, end: 24, style: "closed" },
+  ]);
+  assert.deepEqual(timelineSegments([{ start: 20.25, end: 22 }], [{ start: 10, end: 10.75 }], 20.25, false), [
+    { start: 0, end: 20.25, style: "past" }, { start: 20.25, end: 22, style: "free" },
+    { start: 22, end: 24, style: "closed" },
+  ]);
+  assert.deepEqual(pickTimelineRange({ start: 10.5, end: 11 }, 0), { start: 10.5, end: 11 });
+  assert.equal(pickTimelineRange({ start: 10 + 59.5 / 60, end: 11 }, 0), null);
+  const { default: BookingTimeline } = await server.ssrLoadModule("/src/components/BookingTimeline.vue");
+  const timelineHtml = await renderToString(createSSRApp({
+    render: () => h(BookingTimeline, {
+      date: day, now: Date.parse(iso("10:30")), available, blocks,
+      selected: { start: 14, end: 15 }, interactive: true,
+    }),
+  }));
+  assert.match(timelineHtml, /本次选择 14:00–15:00/);
+  assert.match(timelineHtml, /<button[^>]*aria-label="选择时段，10:30–12:00 可预约"/);
+  assert.match(timelineHtml, /aria-label="00:00–10:30 已过时"/);
+  assert.match(timelineHtml, /aria-label="12:00–13:00 已占用"/);
+  assert.match(timelineHtml, /aria-label="18:00–24:00 未开放"/);
+  assert.doesNotMatch(timelineHtml, /<button[^>]*aria-label="[^"]*(已过时|已占用|未开放)/);
+  assert.doesNotMatch(timelineHtml, /不可预约/);
 
   const { createApiCampusService } = await server.ssrLoadModule("/src/api/campusApi.ts");
   const id = "9007199254740993";
@@ -98,7 +132,7 @@ try {
   const classroom = { resourceType: "CLASSROOM", status: "RESERVED", startTime: iso("10:00"), endTime: iso("10:05"), arrivalDeadline: iso("10:15") };
   assert.equal(Date.parse(checkInDeadline(classroom)), Date.parse(iso("10:05")));
   assert.ok(formatDateTime(checkInDeadline(classroom)).endsWith("10:05"));
-  assert.match(attendanceHint(classroom, Date.parse(iso("09:00"))), /提前查看/);
+  assert.match(attendanceHint(classroom, Date.parse(iso("09:00"))), /09:55 起到场扫码签到/);
   assert.match(attendanceHint(classroom, Date.parse(iso("10:05"))), /窗口已结束/);
   assert.match(attendanceHint({ ...classroom, status: "CHECKED_IN" }, now), /自动完成并释放/);
   assert.doesNotMatch(attendanceHint({ ...classroom, status: "CHECKED_IN" }, now), /签退/);

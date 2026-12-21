@@ -15,11 +15,15 @@ paths:
     get:
       operationId: listAdminReservations
       summary: 管理员预约总览及截止时间、取消原因
-      description: 仅RESOURCE_ADMIN可查询；arrivalDeadline为服务端保存值。教室/体育的实际签到窗口同时受endTime限制；讨论室无需签到。GET不登记到场或改变预约状态。
+      description: 仅RESOURCE_ADMIN可查询；教室待审批记录包含申请人填写的applicationReason，reviewReason仅在管理员驳回后保存。arrivalDeadline为服务端保存值。教室/体育的实际签到窗口同时受endTime限制；讨论室无需签到。GET不登记到场或改变预约状态。
       parameters:
+        - name: category
+          in: query
+          schema: {type: string, enum: [LIBRARY, CLASSROOM, SPORTS]}
+          description: 图书馆（含座位和多元空间）、教室或体育场所。省略时查询所有类别。
         - {name: location, in: query, schema: {type: string}}
         - {name: date, in: query, schema: {type: string, format: date}}
-        - {name: status, in: query, schema: {type: string, enum: [RESERVED, CHECKED_IN, COMPLETED, CANCELLED]}}
+        - {name: status, in: query, schema: {type: string, enum: [PENDING_APPROVAL, RESERVED, CHECKED_IN, COMPLETED, CANCELLED]}}
         - {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}
         - {name: size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
       responses:
@@ -59,6 +63,8 @@ paths:
                             createdAt: {type: string, format: date-time}
                             arrivalDeadline: {type: string, format: date-time, nullable: true}
                             cancelReason: {type: string, nullable: true}
+                            applicationReason: {type: string, nullable: true, description: 教室预约申请人填写的理由。}
+                            reviewReason: {type: string, nullable: true, description: 管理员驳回理由，与applicationReason独立。}
         '400': {description: 筛选或分页参数不合法}
         '401': {description: 未登录}
         '403': {description: 非资源管理员}
@@ -68,8 +74,9 @@ paths:
       summary: 创建预约（XIA-5）
       description: |
         服务端在同一事务内锁定资源行，重新检查资源启用、重叠阻塞安排、开放安排和有效预约冲突，
-        然后写入 RESERVED 预约和 reservation_event。相同 clientRequestId 且参数一致时返回原预约；
-        参数不一致返回 409 IDEMPOTENCY_CONFLICT。新建返回 201，幂等重放返回 200。
+        教室申请必须携带去除首尾空白后长度为1至100个Unicode字符的applicationReason，其他资源可省略该字段。
+        教室预约写入PENDING_APPROVAL并暂占所申请时段，其他资源写入RESERVED。相同clientRequestId且参数一致时返回原预约；
+        参数不一致返回409 IDEMPOTENCY_CONFLICT。新建返回201，幂等重放返回200。
         所有资源的新请求仅支持Asia/Shanghai当天，开始不得早于服务端当前时间，结束不得跨过当天末尾边界。
         未来开始日期或跨天请求返回400 SAME_DAY_ONLY；已存在记录的幂等找回不新增预约。
         数据库并发锁冲突返回409 RESERVATION_RETRY，可使用原clientRequestId重试。
@@ -86,6 +93,7 @@ paths:
               startTime: '2026-11-03T09:00:00+08:00'
               endTime: '2026-11-03T10:00:00+08:00'
               clientRequestId: '8f0d6b4a-4d1e-4d7a-9d5e-2f6b8c1a3e10'
+              applicationReason: '四人小组讨论课程设计'
       responses:
         '201':
           description: 新建预约成功
@@ -163,7 +171,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [RESERVED, CHECKED_IN, COMPLETED, CANCELLED]
+            enum: [PENDING_APPROVAL, RESERVED, CHECKED_IN, COMPLETED, CANCELLED]
           description: 可选状态过滤
         - name: from
           in: query
@@ -290,6 +298,11 @@ components:
         resourceId:
           type: string
           pattern: '^[1-9][0-9]*$'
+        applicationReason:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: 教室预约必填，去除首尾空白后为1至100个Unicode字符；非教室预约可省略。
         startTime:
           type: string
           format: date-time
@@ -318,7 +331,15 @@ components:
         endTime: {type: string, format: date-time}
         status:
           type: string
-          enum: [RESERVED, CHECKED_IN, COMPLETED, CANCELLED]
+          enum: [PENDING_APPROVAL, RESERVED, CHECKED_IN, COMPLETED, CANCELLED]
+        applicationReason:
+          type: string
+          nullable: true
+          description: 教室预约时的申请人理由，其他资源为null。
+        reviewReason:
+          type: string
+          nullable: true
+          description: 管理员驳回理由，与applicationReason独立。
         acceptedAt: {type: string, format: date-time}
         arrivalDeadline:
           type: string
@@ -330,7 +351,7 @@ components:
         cancelReason:
           type: string
           nullable: true
-          enum: [USER_CANCEL, NO_SHOW, RESOURCE_DISABLED, COURSE_CONFLICT, null]
+          enum: [USER_CANCEL, NO_SHOW, RESOURCE_DISABLED, COURSE_CONFLICT, APPROVAL_REJECTED, APPROVAL_EXPIRED, null]
         createdAt: {type: string, format: date-time}
         courseConflict:
           type: object

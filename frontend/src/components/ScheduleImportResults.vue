@@ -11,6 +11,7 @@ const labels: Record<ImportItem["status"], string> = {
   ERROR: "错误",
 };
 const reservationLabels: Record<ReservationStatus, string> = {
+  PENDING_APPROVAL: "待审批",
   RESERVED: "待到场",
   CHECKED_IN: "已到场",
   CANCELLED: "已取消",
@@ -64,6 +65,7 @@ const reservationLabels: Record<ReservationStatus, string> = {
 
 <style scoped>
 .import-results-table {
+  margin-block: 12px;
   max-height: 360px;
   max-width: 100%;
   overflow: auto;

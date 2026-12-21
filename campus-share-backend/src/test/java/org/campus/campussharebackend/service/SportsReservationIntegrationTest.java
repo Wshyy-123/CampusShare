@@ -66,11 +66,13 @@ class SportsReservationIntegrationTest extends org.campus.campussharebackend.sup
     }
 
     @Test
-    void seatReservationCannotUseSportsCancel() {
+    void pendingSeatCanBeCancelledBeforeDeadline() {
         long id = insertReservation(STUDENT_USER_ID, SEAT_RESOURCE_ID,
                 LocalDateTime.now(ZONE).plusHours(2), LocalDateTime.now(ZONE).plusHours(3), "RESERVED", null);
 
-        assertBusinessError(409, "INVALID_STATE", () -> sportsReservationService.cancel(STUDENT_USER_ID, id));
+        jdbcTemplate.update("UPDATE reservation SET accepted_at=? WHERE id=?",LocalDateTime.now(ZONE),id);
+        sportsReservationService.cancel(STUDENT_USER_ID,id);
+        assertThat(statusOf(id)).isEqualTo("CANCELLED");
     }
 
     @Test

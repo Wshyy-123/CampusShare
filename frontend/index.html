@@ -5,6 +5,15 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#111413" />
+    <script>
+      // Apply the saved preference before the first paint, including on login.
+      try {
+        if (localStorage.getItem("campusshare:theme") === "light") {
+          document.documentElement.dataset.theme = "light";
+          document.querySelector('meta[name="theme-color"]').content = "#f6f8f6";
+        }
+      } catch { /* Storage is optional. */ }
+    </script>
     <meta
       name="description"
       content="校享 CampusShare 校园公共场地预约平台，查询座位、教室和体育场所，安排你的校园日程。"

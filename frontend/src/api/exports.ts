@@ -1,4 +1,5 @@
 import { HttpError } from "./http";
+import type { ReservationCategory } from "../types/api";
 
 type ExportFormat = "xlsx" | "csv";
 
@@ -45,9 +46,10 @@ async function download(path: string, fallbackName: string): Promise<void> {
 export const exportsApi = {
   reservations(
     format: ExportFormat,
-    filters: { location?: string; date?: string; status?: string },
+    filters: { category?: ReservationCategory; location?: string; date?: string; status?: string },
   ): Promise<void> {
     const params = new URLSearchParams({ format });
+    if (filters.category) params.set("category", filters.category);
     if (filters.location) params.set("location", filters.location);
     if (filters.date) params.set("date", filters.date);
     if (filters.status) params.set("status", filters.status);

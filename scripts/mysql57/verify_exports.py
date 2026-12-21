@@ -17,6 +17,7 @@ from prepare_legacy import render
 ROOT = Path(__file__).resolve().parents[2]
 EXPORTS = ROOT / "campus-share-backend/docs/datebase/mysql57"
 TABLES = {"app_user", "resource", "resource_opening", "resource_block", "reservation", "reservation_event", "violation_record", "resource_schedule_event", "resource_catalog_guard", "schedule_exchange_batch", "schedule_import_batch"}
+FINAL_TABLES = TABLES | {"resource_favorite", "credit_appeal", "library_application", "library_attendee"}
 
 
 def main():
@@ -80,11 +81,6 @@ def main():
             assert sql(f"SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='{database}' AND ENGINE='InnoDB'") == "11"
             assert sql("SELECT COUNT(*) FROM resource_catalog_guard WHERE id=1", database) == "1"
             report["databases"][mode] = {"rowCounts": counts(database)}
-            foreign_keys = sql("SELECT TABLE_NAME,COLUMN_NAME,REFERENCED_TABLE_NAME,REFERENCED_COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE "
-                               f"WHERE TABLE_SCHEMA='{database}' AND REFERENCED_TABLE_NAME IS NOT NULL")
-            for line in foreign_keys.splitlines():
-                child, column, parent, primary = line.split("\t")
-                assert sql(f"SELECT COUNT(*) FROM `{child}` c LEFT JOIN `{parent}` p ON c.`{column}`=p.`{primary}` WHERE c.`{column}` IS NOT NULL AND p.`{primary}` IS NULL", database) == "0", line
             if mode == "snapshot":
                 assert counts(database) == manifest["snapshotRowCounts"]
             if mode == "fresh":
@@ -98,8 +94,32 @@ def main():
                 assert len(set(identities)) == len(identities)
                 assert sql("SELECT COUNT(DISTINCT DATE(start_at)) FROM resource_opening", database) == "7"
                 assert sql("SELECT COUNT(*) FROM app_user WHERE account IN ('student01','student02','teacher01','admin01')", database) == "4"
+            for name in (
+                "015_favorites_credit.sql",
+                "016_library_spaces.sql",
+                "017_classroom_approval.sql",
+                "018_classroom_application_reason.sql",
+            ):
+                sql((EXPORTS / name).read_text(encoding="utf-8"), database)
+            assert set(sql("SHOW TABLES", database).splitlines()) == FINAL_TABLES
+            assert sql(f"SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='{database}' AND ENGINE='InnoDB'") == str(len(FINAL_TABLES))
+            reason_columns = sql(
+                "SELECT COLUMN_NAME,COLUMN_TYPE,IS_NULLABLE FROM information_schema.COLUMNS "
+                f"WHERE TABLE_SCHEMA='{database}' AND TABLE_NAME='reservation' "
+                "AND COLUMN_NAME IN ('application_reason','review_reason') ORDER BY COLUMN_NAME"
+            )
+            assert reason_columns.splitlines() == [
+                "application_reason\tvarchar(100)\tYES",
+                "review_reason\tvarchar(500)\tYES",
+            ], reason_columns
+            foreign_keys = sql("SELECT TABLE_NAME,COLUMN_NAME,REFERENCED_TABLE_NAME,REFERENCED_COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE "
+                               f"WHERE TABLE_SCHEMA='{database}' AND REFERENCED_TABLE_NAME IS NOT NULL")
+            for line in foreign_keys.splitlines():
+                child, column, parent, primary = line.split("\t")
+                assert sql(f"SELECT COUNT(*) FROM `{child}` c LEFT JOIN `{parent}` p ON c.`{column}`=p.`{primary}` WHERE c.`{column}` IS NOT NULL AND p.`{primary}` IS NULL", database) == "0", line
+            report["databases"][mode]["classroomReasonColumns"] = reason_columns.splitlines()
         assert columns(created[0]) == columns(created[2]), "Fresh final schema differs from migrated historical schema"
-        report["checks"] = ["LF checksums", "fresh import", "full snapshot row counts", "all tables InnoDB", "foreign-key integrity", "clean demo identity uniqueness", "7 classrooms and rolling 7-day schedules", "no stale bookings in fresh mode", "numbered migrations through 012", "final schema matches historical migrations"]
+        report["checks"] = ["LF checksums", "fresh import", "full snapshot row counts", "all tables InnoDB", "foreign-key integrity", "clean demo identity uniqueness", "7 classrooms and rolling 7-day schedules", "no stale bookings in fresh mode", "numbered migrations through 012", "015-018 migrations applied in order", "classroom application and review reasons have independent nullable columns", "final schema matches historical migrations"]
         report["status"] = "passed"
     finally:
         # Only names registered immediately after this run created them can be removed.

@@ -56,10 +56,13 @@ export interface Availability {
 }
 
 export type ReservationStatus =
+  | "PENDING_APPROVAL"
   | "RESERVED"
   | "CHECKED_IN"
   | "COMPLETED"
   | "CANCELLED";
+
+export type ReservationCategory = "LIBRARY" | "CLASSROOM" | "SPORTS";
 
 export interface AdminReservation {
   reservationId: string;
@@ -76,6 +79,8 @@ export interface AdminReservation {
   createdAt: string;
   arrivalDeadline: string | null;
   cancelReason: string | null;
+  applicationReason?: string | null;
+  reviewReason?: string | null;
 }
 
 export interface Reservation {
@@ -93,6 +98,8 @@ export interface Reservation {
   checkInAt: string | null;
   checkOutAt: string | null;
   cancelReason: string | null;
+  applicationReason?: string | null;
+  reviewReason?: string | null;
   createdAt: string;
   courseConflict?: CourseConflictDetails | null;
 }
@@ -114,6 +121,9 @@ export interface CourseConflictDetails {
 }
 
 export interface CreateReservationPayload {
+  attendees?: string[];
+  applicationReason?: string;
+  proof?: string;
   resourceId: string;
   startTime: string;
   endTime: string;
@@ -227,12 +237,14 @@ export interface ImportItem {
     startAt: string;
     endAt: string;
     status: ReservationStatus;
+    willCancel?: boolean;
   }>;
 }
 
 export interface ImportPreviewResult {
   summary: { total: number; ready: number; error: number; pending: number };
   items: ImportItem[];
+  replacedCount?: number;
 }
 
 export interface ImportWritten {
@@ -250,6 +262,7 @@ export interface ImportConfirmResult {
   errorCount: number;
   pendingCount: number;
   duplicateCount: number;
+  replacedCount?: number | null;
   written: ImportWritten[];
   errors: ImportItem[];
   items: ImportItem[];

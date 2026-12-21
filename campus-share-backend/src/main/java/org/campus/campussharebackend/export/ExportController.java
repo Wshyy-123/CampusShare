@@ -30,8 +30,9 @@ public class ExportController {
             @RequestParam(defaultValue = "xlsx") String format,
             @RequestParam(required = false) String location,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-            @RequestParam(required = false) String status) {
-        return download(exportService.exportReservations(ExportFormat.parse(format), location, date, status));
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String category) {
+        return download(exportService.exportReservations(ExportFormat.parse(format), location, date, status, category));
     }
 
     @GetMapping("/schedules")

@@ -28,6 +28,11 @@ public class ReservationController {
         this.reservationService = reservationService;
     }
 
+    @GetMapping("/dashboard")
+    public ApiResponse<ReservationService.Dashboard> dashboard() {
+        return ApiResponse.ok("OK", reservationService.dashboard());
+    }
+
     @PostMapping
     public ResponseEntity<ApiResponse<ReservationVO>> create(
             @Valid @RequestBody CreateReservationRequest request) {

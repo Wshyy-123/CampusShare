@@ -32,13 +32,16 @@ class SportsBookingRulesTest {
     }
 
     @Test
-    void checkInWindowStartsAtStartTimeByDefault() {
+    void checkInWindowIncludesBothBoundaries() {
         Reservation reservation = reservedAt(START);
 
-        assertThat(SportsBookingRules.inCheckInWindow(reservation, START.minusSeconds(1), 0, 15)).isFalse();
-        assertThat(SportsBookingRules.inCheckInWindow(reservation, START, 0, 15)).isTrue();
-        assertThat(SportsBookingRules.inCheckInWindow(reservation, START.plusMinutes(15).minusNanos(1), 0, 15)).isTrue();
-        assertThat(SportsBookingRules.inCheckInWindow(reservation, START.plusMinutes(15), 0, 15)).isFalse();
+        LocalDateTime opensAt = START.minusMinutes(5);
+        LocalDateTime closesAt = START.plusMinutes(15);
+        assertThat(SportsBookingRules.inCheckInWindow(reservation, opensAt.minusNanos(1), 5, 15)).isFalse();
+        assertThat(SportsBookingRules.inCheckInWindow(reservation, opensAt, 5, 15)).isTrue();
+        assertThat(SportsBookingRules.inCheckInWindow(reservation, START, 5, 15)).isTrue();
+        assertThat(SportsBookingRules.inCheckInWindow(reservation, closesAt, 5, 15)).isTrue();
+        assertThat(SportsBookingRules.inCheckInWindow(reservation, closesAt.plusNanos(1), 5, 15)).isFalse();
     }
 
     @Test
@@ -64,8 +67,8 @@ class SportsBookingRulesTest {
     void noShowBoundaryIsStartPlusGrace() {
         Reservation reservation = reservedAt(START);
 
-        assertThat(SportsBookingRules.isNoShow(reservation, START.plusMinutes(15).minusNanos(1), 15)).isFalse();
-        assertThat(SportsBookingRules.isNoShow(reservation, START.plusMinutes(15), 15)).isTrue();
+        assertThat(SportsBookingRules.isNoShow(reservation, START.plusMinutes(15), 15)).isFalse();
+        assertThat(SportsBookingRules.isNoShow(reservation, START.plusMinutes(15).plusNanos(1), 15)).isTrue();
     }
 
     @Test

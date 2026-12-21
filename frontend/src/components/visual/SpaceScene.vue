@@ -1,23 +1,19 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import type { SpaceKind } from "../../types/campus";
+import { sceneUrl, spaceScene } from "../../utils/spacePhotos";
 import IllustratedSpaceScene from "./IllustratedSpaceScene.vue";
 const props = defineProps<{
   kind: SpaceKind;
   variant: number;
   resourceType?: string;
+  code?: string;
+  area?: string;
 }>();
 const failed = ref(false);
-const photo = computed(() => {
-  if (props.resourceType === "TENNIS") return "/images/spaces/tennis.jpg";
-  if (props.resourceType === "TABLE_TENNIS")
-    return "/images/spaces/ping-pong.jpg";
-  if (props.kind === "SPORTS") return "/images/spaces/sports.jpg";
-  if (props.kind === "CLASSROOM") return "/images/spaces/classroom.jpg";
-  return props.kind === "LIBRARY_SEAT"
-    ? "/images/spaces/reading.webp"
-    : "/images/spaces/library.webp";
-});
+const photo = computed(() =>
+  spaceScene(props.kind, props.resourceType, props.code, props.area),
+);
 watch(photo, () => {
   failed.value = false;
 });
@@ -28,13 +24,14 @@ watch(photo, () => {
     :class="kind.toLowerCase()"
     aria-hidden="true"
     :data-resource-type="resourceType"
+    :data-scene="photo"
   >
     <img
       v-if="!failed"
-      :src="photo"
+      :src="sceneUrl(photo)"
       alt=""
-      width="1000"
-      height="640"
+      width="1600"
+      height="900"
       loading="lazy"
       decoding="async"
       @error="failed = true"

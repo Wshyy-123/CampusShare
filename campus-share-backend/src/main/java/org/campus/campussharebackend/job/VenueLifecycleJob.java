@@ -1,7 +1,12 @@
 package org.campus.campussharebackend.job;
 
 import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.function.LongConsumer;
+import org.campus.campussharebackend.entity.Reservation;
 import org.campus.campussharebackend.common.TimeFormats;
+import org.campus.campussharebackend.config.SportsProperties;
 import org.campus.campussharebackend.mapper.ReservationMapper;
 import org.campus.campussharebackend.service.SportsNoShowService;
 import org.slf4j.Logger;
@@ -18,33 +23,39 @@ public class VenueLifecycleJob {
     private final ReservationMapper mapper;
     private final SportsNoShowService service;
     private final Clock clock;
+    private final SportsProperties sportsProperties;
 
     public VenueLifecycleJob(ReservationMapper mapper, SportsNoShowService service,
-                             @Qualifier("lifecycleClock") Clock clock) {
+                             @Qualifier("lifecycleClock") Clock clock, SportsProperties sportsProperties) {
         this.mapper = mapper;
         this.service = service;
         this.clock = clock;
+        this.sportsProperties = sportsProperties;
     }
 
     @Scheduled(fixedDelayString = "${campusshare.venue-lifecycle.scan-delay-ms:10000}", initialDelay = 0)
     public void scan() {
-        scanKind(true);
-        scanKind(false);
+        var now = TimeFormats.now(clock);
+        scanKind(now, mapper::findExpiredClassroomApprovals, service::expireClassroomApproval);
+        scanKind(now, mapper::findVenueEnds, service::complete);
+        scanKind(now.minusMinutes(sportsProperties.getCheckInGraceMinutes()), mapper::findVenueNoShows, service::handle);
     }
 
-    private void scanKind(boolean end) {
+    @FunctionalInterface
+    private interface Candidates {
+        List<Reservation> read(LocalDateTime time, long after, int limit);
+    }
+
+    private void scanKind(LocalDateTime time, Candidates candidates, LongConsumer act) {
         long after = 0;
-        var now = TimeFormats.now(clock);
         while (true) {
-            var rows = end ? mapper.findVenueEnds(now, after, 100)
-                    : mapper.findVenueNoShows(now.minusMinutes(15), after, 100);
+            var rows = candidates.read(time, after, 100);
             if (rows.isEmpty()) return;
             for (var row : rows) {
                 try {
-                    if (end) service.complete(row.getId());
-                    else service.handle(row.getId());
+                    act.accept(row.getId());
                 } catch (RuntimeException ex) {
-                    LOG.error("Venue lifecycle failed: reservation={}, end={}; retry next scan", row.getId(), end, ex);
+                    LOG.error("Venue lifecycle failed: reservation={}; retry next scan", row.getId(), ex);
                 }
                 after = row.getId();
             }

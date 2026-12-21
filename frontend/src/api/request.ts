@@ -1,10 +1,13 @@
 export class ApiError extends Error {
   code: string;
   status: number;
-  constructor(code: string, message: string, status = 0) {
+  data?: unknown;
+  constructor(code: string, message: string, status = 0, data?: unknown) {
+
     super(message);
     this.code = code;
     this.status = status;
+    this.data = data;
   }
 }
 
@@ -70,7 +73,7 @@ export async function request<T>(
       typeof payload.message === "string"
         ? payload.message
         : `请求失败（HTTP ${response.status}）`,
-      response.status,
+      response.status, payload.data,
     );
   // DTO的结构校验和映射由campusApi逐方法实现，此处泛型不等于已验证服务端字段。
   return payload.data as T;

@@ -16,6 +16,7 @@ import java.time.Clock;
 import org.springframework.beans.factory.annotation.Qualifier;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.campus.campussharebackend.service.SportsBookingRules;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -63,10 +64,19 @@ public class ResourceService {
         LocalDateTime dayEnd = dayStart.plusDays(1);
         var openings = resourceMapper.listOpeningsForDate(resourceId, dayStart, dayEnd);
         var blocks = resourceMapper.listBlocksForDate(resourceId, dayStart, dayEnd);
-        var reservations = resourceMapper.listActiveReservationsForDate(resourceId, dayStart, dayEnd);
+        boolean sports = SportsBookingRules.isSportsResource(resource.getResourceType());
+        int buffer = sports ? SportsBookingRules.BUFFER_MINUTES : 0;
+        var occupiedBlocks = sports ? resourceMapper.listBlocksForDate(resourceId, dayStart.minusMinutes(buffer), dayEnd.plusMinutes(buffer)) : blocks;
+        var occupiedReservations = resourceMapper.listActiveReservationsForDate(resourceId,
+                dayStart.minusMinutes(buffer), dayEnd.plusMinutes(buffer), sports);
+        var reservations = occupiedReservations.stream().filter(r -> !"COMPLETED".equals(r.getStatus())
+                && r.getStartAt().isBefore(dayEnd) && r.getEndAt().isAfter(dayStart)).toList();
         LocalDateTime now = TimeFormats.now(clock);
-        var available = resource.isEnabled() && targetDate.equals(now.toLocalDate())
-                ? AvailabilityCalculator.free(openings, blocks, reservations, dayStart.isAfter(now) ? dayStart : now, dayEnd)
+        var available = resource.isEnabled() && (targetDate.equals(now.toLocalDate())
+                || (("LIBRARY_SEAT".equals(resource.getResourceType()) ||
+                    org.campus.campussharebackend.reservation.service.LibrarySpaces.supports(resource.getResourceType())) && targetDate.equals(now.toLocalDate().plusDays(1))))
+                ? AvailabilityCalculator.free(openings, occupiedBlocks, occupiedReservations,
+                        dayStart.isAfter(now) ? dayStart : now, dayEnd, buffer)
                 : List.<IntervalVO>of();
         return new AvailabilityVO(
                 ResourceVO.from(resource),

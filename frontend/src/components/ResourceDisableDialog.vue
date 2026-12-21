@@ -57,7 +57,7 @@ async function submit() {
     @cancel="submitting && $event.preventDefault()">
     <form @submit.prevent="submit">
       <div class="modal-heading">
-        <div><span class="eyebrow">RESOURCE AVAILABILITY</span><h2 id="disable-title">停用场地</h2></div>
+        <h2 id="disable-title">临时停用</h2>
         <button type="button" class="icon-button" aria-label="关闭停用表单" :disabled="submitting" @click="dialog?.close()">
           <AppIcon name="close" />
         </button>
@@ -79,7 +79,7 @@ async function submit() {
       <div class="modal-actions">
         <button type="button" class="button secondary" :disabled="submitting" @click="dialog?.close()">取消</button>
         <button type="submit" class="button primary" :disabled="submitting || !state.ready || isDemo">
-          {{ submitting ? "正在处理…" : "确认停用并处理预约" }}
+          {{ submitting ? "正在处理…" : "确认临时停用" }}
         </button>
       </div>
     </form>

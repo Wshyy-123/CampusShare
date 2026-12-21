@@ -1,0 +1,179 @@
+/* The default palette stays dark. Keep screen theming separate from printed QR cards. */
+@media screen {
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f6f8f6;
+    --surface: #fff;
+    --surface-raised: #eff3f0;
+    --panel: #eff3f0;
+    --border: #d7e0d9;
+    --control-border: #b7c6bc;
+    --text: #18231d;
+    --secondary: #34493d;
+    --muted: #53655b;
+    --accent: #206641;
+    --accent-hover: #164c31;
+    --accent-subtle: #e2f1e5;
+    --accent-border: #a6c9ad;
+    --mint: #216846;
+    --success: #216846;
+    --amber: #85500b;
+    --danger-text: #ad3028;
+    --shadow: 0 5px 18px #1737230a;
+
+    & ::selection { color: #fff; background: var(--accent); }
+    & .skip-link { color: #fff; }
+    & :is(.sidebar, .topbar, .login-panel, .resource-card, .booking-card, .modal, .admin-rules > div) {
+      background: var(--surface);
+      border-color: var(--border);
+    }
+    & :is(.login-panel, .resource-card, .booking-card) { box-shadow: var(--shadow); }
+    & :is(.brand-en, .workspace-label, .workspace-label span, .profile-name small,
+      .sync-status, .workspace-facts, .facts-date, .discovery-copy > p, .heading-note,
+      .page-intro > p, .login-intro > p, .admin-tip, .admin-rules p, .demo-accounts > .muted,
+      .resource-location, .result-meta, .bottom-tip, .bottom-tip p > span, .bottom-tip > svg,
+      .page-footer, .photo-credit, .footer-divider, .meta-divider, .booking-rule, .detail-item dt,
+      .scope-item p, .scope-modal .muted, .modal-heading .muted, .empty-state p,
+      .timeline-ticks, .timeline-legend, .slot-heading small, .schedule-table td > small,
+      .schedule-table .table-empty) {
+      color: var(--muted);
+    }
+    & :is(.sidebar-footer, .profile-name, .login-features, .text-link,
+      .main-nav > a, .category-tabs > button, .simple-tabs > button, .booking-time,
+      .admin-toolbar > label, .form-field, .field, .resource-bottom, .resource-bottom > button) {
+      color: var(--secondary);
+    }
+    & :is(.resource-title h3 button, .modal-heading h2, .result-meta strong, .admin-rules h3,
+      .detail-item dd, .empty-state h3, .scope-item strong) { color: var(--text); }
+    & :is(.sidebar-footer, .bottom-tip, .page-footer, .resource-bottom, .demo-accounts,
+      .modal-actions, .scope-item, .detail-item, .simple-tabs, .scene-button, .booking-scene) {
+      border-color: var(--border);
+    }
+    & :is(.small-brand, .eyebrow, .modal-heading .eyebrow, .text-link:hover,
+      .back-link, .login-intro h1 > span, .discovery-copy h1 .hero-title-sub,
+      .admin-rules svg, .resource-title h3 button:hover, .resource-bottom > button:hover,
+      .available-ranges, .section-label, .pill, .empty-state > svg, .text-mint) {
+      color: var(--accent);
+    }
+    & :is(.fact-dot, .sync-status > span, .status-dot) { background: var(--accent); }
+    & :is(.sync-error > span, .status-dot.amber) { background: #af640e; }
+    & input[type="checkbox"] { accent-color: var(--accent); }
+
+    /* Navigation, form controls and actions */
+    & :is(.main-nav > a:hover, .category-tabs > button:hover:not(.active),
+      .button.secondary:hover, .btn-ghost:hover, .icon-button:hover, .demo-accounts button:hover) {
+      background: var(--surface-raised);
+      color: var(--text);
+    }
+    & :is(.main-nav > a.router-link-active, .category-tabs > button.active, .count-pill,
+      .avatar, .nav-count, .scope-item > svg, .demo-banner) {
+      background: var(--accent-subtle);
+      border-color: var(--accent-border);
+      color: var(--accent-hover);
+    }
+    & .category-tabs > button > span { color: inherit; }
+    & :is(.simple-tabs > button.active, .demo-banner button, .demo-banner strong) {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+    & :is(.input, .field > input, .field > select, .field > textarea, .login-panel .input,
+      .date-filter, .search-field, .seat-time-fields input, .zones-head select, .mobile-zone) {
+      color-scheme: light;
+      color: var(--text);
+      background: var(--surface);
+      border-color: var(--control-border);
+    }
+    & .date-filter input { color: var(--text); }
+    & :is(.search-field input, .input)::placeholder { color: #617368; }
+    & .search-field > svg { color: var(--muted); }
+    & :is(.input, .field > input, .field > select, .field > textarea, .date-filter,
+      .search-field, .seat-time-fields input):focus-within { border-color: var(--accent); }
+    & :is(.button.secondary, .btn:not(.btn-primary), .icon-button, .demo-accounts button) {
+      background: var(--surface);
+      border-color: var(--control-border);
+      color: var(--secondary);
+    }
+    & :is(.button.primary, .btn-primary, .hero-button) {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: white;
+    }
+    & :is(.button.primary, .btn-primary, .hero-button):hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+    & .button.danger { background: #fff1ee; border-color: #e7b3ac; color: var(--danger-text); }
+    & .button.danger:hover { background: #ffe1da; }
+
+    /* Discovery, confirmations and personal bookings */
+    & :is(.reservation-preview, .detail-head) {
+      background: #e7f1e6;
+      border-color: #c4d9c4;
+      color: var(--text);
+    }
+    & :is(.preview-heading, .reservation-preview p, .preview-kicker) { color: #405e46; }
+    & :is(.preview-heading > svg, .preview-link, .preview-number) { color: var(--accent); }
+    & .preview-link:hover { color: var(--accent-hover); }
+    & .reservation-preview h2 { color: #183d26; }
+    & .resource-card:hover { border-color: var(--accent-border); box-shadow: 0 8px 24px #1a432314; }
+    & :is(.resource-tags > span, .inline-note, .rule-box, .availability-row, .empty-state) {
+      background: var(--surface-raised);
+      color: var(--secondary);
+      border-color: var(--border);
+    }
+    & :is(.rule-box p, .rule-box strong) { color: var(--secondary); }
+    & :is(.resource-skeleton > div, .resource-skeleton > span) { background: #e1e9e2; }
+    & .modal { box-shadow: 0 18px 60px #182f2030; }
+    & .modal::backdrop { background: #10251b66; }
+    & .toast { background: #fff; color: var(--text); border-color: var(--control-border); box-shadow: 0 5px 25px #192f221a; }
+    & :is(.error-message, .alert-error) { color: #932b23; background: #fff0ed; border-color: #e6b7b2; }
+    & :is(.alert-warning, .teaching) { color: #794609; background: #fff1d7; border-color: #e8cb93; }
+    & :is(.alert-success, .status-checked_in, .status-completed, .open) {
+      color: #175938;
+      background: #e1f2e6;
+      border-color: #b0d7bc;
+    }
+    & :is(.status-reserved, .reserved) { color: #215276; background: #e3effc; border-color: #b6cce6; }
+    & :is(.status-cancelled, .external) { color: #45514a; background: #e8ede9; border-color: #c8d2cb; }
+    & .maintenance { color: #8d352d; background: #f9e3df; border-color: #ecbab0; }
+    & .timeline-track { background: #d8eddd; border-color: #adcbb3; }
+    & .legend-dot.free { background: #d8eddd; border-color: #92b599; }
+    & .slot-grid button { background: #f1f8f2; color: var(--accent-hover); border-color: var(--accent-border); }
+    & .slot-grid button:disabled { background: #f1f3f2; color: var(--muted); border-color: var(--border); }
+    & .slot-grid button:is(:hover:not(:disabled), .chosen) { color: white; background: var(--accent); border-color: var(--accent); }
+    & .slot-grid button span { color: inherit; }
+
+    /* Management tables, import preview and QR cards */
+    & :is(table, .schedule-table, .admin-table) th { color: #354e3e; background: var(--panel); border-color: var(--border); }
+    & :is(table, .schedule-table, .admin-table) td { color: var(--secondary); border-color: var(--border); }
+    & :is(.result-status.error, .resource-item .tag) { color: var(--danger-text); }
+    & .result-status.pending { color: var(--amber); }
+    & .code-card .url { color: var(--muted); }
+
+    /* Seat map: independent colors for open, selected, unavailable and desk. */
+    & :is(.durations button, .refresh, .plan-legend, .plan-legend button, .zone-choices small,
+      .windows, .entrance) { color: var(--muted); border-color: var(--control-border); }
+    & .durations button { background: var(--surface-raised); }
+    & :is(.zone-choices button:hover, .shortcuts-list button:hover, .refresh:hover,
+      .plan-legend button:hover, .durations button:hover) { color: var(--accent-hover); background: #edf6ed; }
+    & :is(.time-title span, .shortcuts-list button, .zone-choices button[aria-pressed="true"],
+      .plan-legend button[aria-pressed="true"], .durations button[aria-pressed="true"]) {
+      background: var(--accent-subtle);
+      border-color: var(--accent-border);
+      color: var(--accent-hover);
+    }
+    & .plan-scroll {
+      border-color: var(--border);
+      background-color: #f7faf7;
+      background-image: radial-gradient(#d3dfd5 0.75px, transparent 0.75px);
+      scrollbar-color: #99ac9e transparent;
+    }
+    & .windows span { border-color: #97b9bd; background: #d8eaec; }
+    & .entrance span { border-color: #abc0b2; }
+    & .desk-surface { color: #694619; background: #f2e5cd; border-color: #d7c19e; }
+    & :is(.chair, .plan-legend i) { color: #515d56; background: #e8ece9; border-color: #c3cec6; }
+    & :is(.chair.free, .plan-legend .free) { background: #daf1df; color: #185435; border-color: #85b792; }
+    & :is(.chair.picked, .plan-legend .picked) { background: var(--accent); color: white; border-color: var(--accent); }
+    & .chair:not(:disabled):hover { border-color: var(--accent-hover); }
+  }
+}

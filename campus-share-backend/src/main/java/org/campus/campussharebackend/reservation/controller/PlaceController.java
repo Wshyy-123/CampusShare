@@ -6,6 +6,7 @@ import org.campus.campussharebackend.auth.CurrentUserProvider;
 import org.campus.campussharebackend.common.ApiResponse;
 import org.campus.campussharebackend.common.BusinessException;
 import org.campus.campussharebackend.common.TimeFormats;
+import org.campus.campussharebackend.config.SportsProperties;
 import org.campus.campussharebackend.mapper.ReservationMapper;
 import org.campus.campussharebackend.resource.service.ResourceService;
 import org.campus.campussharebackend.resource.vo.ResourceVO;
@@ -26,14 +27,17 @@ public class PlaceController {
     private final ReservationMapper mapper;
     private final CurrentUserProvider users;
     private final Clock clock;
+    private final SportsProperties sportsProperties;
 
     public PlaceController(ResourceService resources, ReservationService reservations, ReservationMapper mapper,
-                           CurrentUserProvider users, @Qualifier("lifecycleClock") Clock clock) {
+                           CurrentUserProvider users, @Qualifier("lifecycleClock") Clock clock,
+                           SportsProperties sportsProperties) {
         this.resources = resources;
         this.reservations = reservations;
         this.mapper = mapper;
         this.users = users;
         this.clock = clock;
+        this.sportsProperties = sportsProperties;
     }
 
     public record PlaceResult(ResourceVO place, ReservationVO reservation, String serverTime) {}
@@ -47,7 +51,9 @@ public class PlaceController {
             throw new BusinessException(409, "INVALID_STATE", "该地点不支持扫码签到");
         }
         var now = TimeFormats.now(clock);
-        Long id = reservationId == null ? mapper.findForPlace(user.userId(), resourceId, now) : reservationId;
+        Long id = reservationId == null ? mapper.findForPlace(user.userId(), resourceId, now,
+                now.minusMinutes(sportsProperties.getCheckInGraceMinutes()),
+                now.plusMinutes(sportsProperties.getCheckInEarlyMinutes())) : reservationId;
         var booking = id == null ? null : reservations.detail(id);
         if (booking != null && !booking.resourceId().equals(Long.toString(resourceId))) {
             throw new BusinessException(409, "WRONG_PLACE", "预约与扫描地点不一致");

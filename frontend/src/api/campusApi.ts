@@ -1,4 +1,5 @@
 import { reactive } from "vue";
+import { authState } from "../stores/auth";
 import { adminResourcesApi, resourcesApi } from "./resources";
 import { libraryApi } from "./library";
 import { reservationsApi } from "./reservations";
@@ -38,7 +39,9 @@ import type {
 } from "../services/types";
 
 const hourMs = 3600000;
+import { roomRules } from "../utils/librarySpaces";
 const kinds: Record<string, SpaceKind> = {
+  ...Object.fromEntries(Object.keys(roomRules).map(key=>[key,"DISCUSSION_ROOM" as const])),
   LIBRARY_SEAT: "LIBRARY_SEAT",
   CLASSROOM: "CLASSROOM",
   BADMINTON: "SPORTS",
@@ -152,7 +155,7 @@ export function reservationToBooking(value: Reservation): Booking {
   instant(value.startTime);
   instant(value.endTime);
   requireValue(
-    ["RESERVED", "CHECKED_IN", "COMPLETED", "CANCELLED"].includes(
+    ["PENDING_APPROVAL", "RESERVED", "CHECKED_IN", "COMPLETED", "CANCELLED"].includes(
       value.status,
     ) && Date.parse(value.startTime) < Date.parse(value.endTime),
   );
@@ -168,6 +171,9 @@ export function reservationToBooking(value: Reservation): Booking {
     endTime: value.endTime,
     arrivalDeadline: value.arrivalDeadline,
     cancelReason: value.cancelReason,
+    applicationReason: value.applicationReason,
+    reviewReason: value.reviewReason,
+    createdAt: value.createdAt,
     state: value.status,
   };
 }
@@ -223,6 +229,11 @@ export function createApiCampusService(
   async function loadBookings(status?: string, page = 1, size = 10) {
     const version = epoch;
     const sequence = ++bookingRequest;
+    if (authState.user?.role === "RESOURCE_ADMIN") {
+      state.bookings = [];
+      state.bookingTotal = 0;
+      return;
+    }
     const result = await reservationsApi.mine({ status, page, size });
     current(version);
     requireValue(
@@ -419,15 +430,34 @@ export function createApiCampusService(
   }
   function isPeriodAvailable(resourceId: string, date: string, start: number, end: number) {
     const value = cache[`${resourceId}/${date}`];
+    if (value?.resource.resourceType === "LIBRARY_SEAT" && start === 0 && end === 24) {
+      const opens = value.openings.map(o=>Date.parse(o.startTime));
+      const closes = value.openings.map(o=>Date.parse(o.endTime));
+      const midnight = Date.parse(date+"T00:00:00+08:00");
+      const current = Date.now();
+      const first = Math.max(midnight, current, Math.min(...opens));
+      const last = Math.min(midnight+86400000, Math.max(...closes));
+      const latest = Math.max(midnight+8*hourMs, current+hourMs/2);
+      return value.resource.enabled && current>=Date.parse(localDate()+"T07:00:00+08:00") &&
+        first<last && first<=latest && value.availablePeriods.some(p=>Date.parse(p.startTime)<=first && Date.parse(p.endTime)>=last);
+    }
+    const sports = ["BADMINTON", "TABLE_TENNIS", "TENNIS"].includes(value?.resource.resourceType ?? "");
     return validBookingRange(date, start, end) && !!value?.resource.enabled
+      && (!sports || end - start <= 1.5)
       && value.availablePeriods.some(period => hour(period.startTime, date) <= start
         && hour(period.endTime, date) >= end);
   }
-  async function reserve(resourceId: string, date: string, start: number, end = start + 1) {
+  async function reserve(
+    resourceId: string,
+    date: string,
+    start: number,
+    end = start + 1,
+    applicationReason?: string,
+  ) {
     if (!isPeriodAvailable(resourceId, date, start, end))
       throw new HttpError("RESOURCE_UNAVAILABLE", "该时段不可预约，请重新加载");
     const version = epoch;
-    const key = `${resourceId}/${date}/${start}/${end}`;
+    const key = `${resourceId}/${date}/${start}/${end}/${applicationReason?.trim() ?? ""}`;
     const clientRequestId = pending.get(key) ?? crypto.randomUUID();
     pending.set(key, clientRequestId);
     const startTime = new Date(
@@ -441,6 +471,7 @@ export function createApiCampusService(
           resourceId,
           startTime,
           endTime,
+          applicationReason: applicationReason?.trim() || undefined,
           clientRequestId,
         }),
       );
@@ -461,8 +492,10 @@ export function createApiCampusService(
     ]);
     current(version);
     if (refresh.some((r) => r.status === "rejected"))
-      state.error = "预约已成功，但列表刷新失败，请重新加载后查看。";
-    notify("预约已由后端确认，可在“我的预约”查看。");
+      state.error = "预约记录已保存，列表刷新失败，请重新加载。";
+    notify(booking.state === "PENDING_APPROVAL"
+      ? "已提交教室预约申请，可在「我的预约」查看审批结果。"
+      : "预约成功，可在「我的预约」查看。");
     return true;
   }
   async function loadManagedResources(
@@ -747,10 +780,28 @@ export function createApiCampusService(
     reset,
     load,
     loadBookings,
+    // Do not replace the current "我的预约" page or its status filter.
+    async recentSeatIds() {
+      if (authState.user?.role === "RESOURCE_ADMIN") return [];
+      const version = epoch;
+      const page = await reservationsApi.mine({ page: 1, size: 100 });
+      current(version);
+      return page.items.filter(row => row.resourceType === "LIBRARY_SEAT" &&
+        row.status !== "CANCELLED").map(row => row.resourceId);
+    },
     loadAvailability,
     slots,
     blocks,
     reserve,
+    freeMinutes(id,date) {
+      const row=cache[id+"/"+date];
+      if(!row?.resource.enabled) return [];
+      const day=Date.parse(date+"T00:00:00+08:00");
+      return row.availablePeriods.map(p=>({
+        from:Math.ceil((Date.parse(p.startTime)-day)/60000),
+        to:Math.floor((Date.parse(p.endTime)-day)/60000)
+      }));
+    },
     isPeriodAvailable,
     loadManagedResources,
     saveResource,

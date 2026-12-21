@@ -47,16 +47,16 @@ class LifecycleIntegrationTest extends IntegrationTestBase {
 
     @Test
     void disableCancelsOnlyOverlappingActiveBookingsAndKeepsHistory() throws Exception {
-        long affected = booking(101, 12, 14, "RESERVED", null);
-        long before = booking(101, 10, 12, "RESERVED", null);
-        long after = booking(101, 14, 15, "RESERVED", null);
-        long completed = booking(101, 12, 13, "COMPLETED", now.minusHours(2));
-        long cancelled = booking(101, 12, 13, "CANCELLED", null);
+        long affected = booking(401, 12, 14, "RESERVED", null);
+        long before = booking(401, 10, 12, "RESERVED", null);
+        long after = booking(401, 14, 15, "RESERVED", null);
+        long completed = booking(401, 12, 13, "COMPLETED", now.minusHours(2));
+        long cancelled = booking(401, 12, 13, "CANCELLED", null);
         long other = booking(102, 12, 14, "RESERVED", null);
-        disable(101, tomorrowAt(12, 0), tomorrowAt(14, 0))
+        disable(401, tomorrowAt(12, 0), tomorrowAt(14, 0))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.requestId").value("disable-integration"))
-                .andExpect(jsonPath("$.data.resourceId").value("101"))
+                .andExpect(jsonPath("$.data.resourceId").value("401"))
                 .andExpect(jsonPath("$.data.cancelledReservationIds[0]").value(Long.toString(affected)))
                 .andExpect(jsonPath("$.data.cancelledReservationIds.length()").value(1));
         assertThat(state(affected)).isEqualTo("CANCELLED");
@@ -70,10 +70,9 @@ class LifecycleIntegrationTest extends IntegrationTestBase {
                 .containsEntry("reason", "RESOURCE_DISABLED");
         mockMvc.perform(get("/api/v1/reservations/" + affected).with(user("student01")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.cancelReason").value("RESOURCE_DISABLED"));
-        create(101, 12, 13, "after-disable").andExpect(status().isConflict())
+        create(401, 12, 13, "after-disable").andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("RESOURCE_UNAVAILABLE"));
-        // Touching the right endpoint is allowed; choose a free slot beyond the existing booking.
-        create(101, 15, 16, "outside-disable").andExpect(status().isCreated());
+        create(401, tomorrowAt(15, 10), tomorrowAt(16, 0), "outside-disable").andExpect(status().isCreated());
     }
 
     @Test
@@ -100,12 +99,14 @@ class LifecycleIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
-    void emptyDisableStillBlocksAndHalfOpenEndpointsRemainBookable() throws Exception {
-        disable(101, tomorrowAt(12, 0), tomorrowAt(13, 0)).andExpect(status().isOk())
+    void emptyDisableStillBlocksAndSportsSlotsRequireTenMinutesOfClearance() throws Exception {
+        disable(401, tomorrowAt(12, 0), tomorrowAt(13, 0)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.cancelledReservationIds").isEmpty());
-        create(101, 12, 13, "blocked").andExpect(status().isConflict());
-        create(101, 11, 12, "left-boundary").andExpect(status().isCreated());
-        create(101, 13, 14, "right-boundary").andExpect(status().isCreated());
+        create(401, 12, 13, "blocked").andExpect(status().isConflict());
+        create(401, 11, 12, "left-boundary").andExpect(status().isConflict());
+        create(401, 13, 14, "right-boundary").andExpect(status().isConflict());
+        create(401, tomorrowAt(11, 0), tomorrowAt(11, 50), "before-buffer").andExpect(status().isCreated());
+        create(401, tomorrowAt(13, 10), tomorrowAt(14, 0), "after-buffer").andExpect(status().isCreated());
     }
 
     @Test
@@ -273,11 +274,11 @@ class LifecycleIntegrationTest extends IntegrationTestBase {
         try (var pool = Executors.newFixedThreadPool(2)) {
             var creation = pool.submit(() -> {
                 go.await();
-                return create(101, 12, 13, "create-disable-race").andReturn().getResponse().getStatus();
+                return create(401, 12, 13, "create-disable-race").andReturn().getResponse().getStatus();
             });
             var disabling = pool.submit(() -> {
                 go.await();
-                return mockMvc.perform(post(disablePath(101)).with(user("admin01").roles("RESOURCE_ADMIN")).with(csrf())
+                return mockMvc.perform(post(disablePath(401)).with(user("admin01").roles("RESOURCE_ADMIN")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(disableBody(tomorrowAt(12, 0), tomorrowAt(13, 0))))
                         .andReturn().getResponse().getStatus();
@@ -310,9 +311,12 @@ class LifecycleIntegrationTest extends IntegrationTestBase {
                 .contentType(MediaType.APPLICATION_JSON).content(disableBody(start, end)));
     }
     private ResultActions create(long id, int from, int to, String key) throws Exception {
+        return create(id, tomorrowAt(id == 101 ? 0 : from, 0),
+                id == 101 ? tomorrowAt(0, 0).plusDays(1) : tomorrowAt(to, 0), key);
+    }
+    private ResultActions create(long id, LocalDateTime from, LocalDateTime to, String key) throws Exception {
         return mockMvc.perform(post("/api/v1/reservations").with(csrf()).with(user("student02"))
                 .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(Map.of(
-                        "resourceId", Long.toString(id), "startTime", iso(tomorrowAt(from, 0)),
-                        "endTime", iso(tomorrowAt(to, 0)), "clientRequestId", key))));
+                        "resourceId", Long.toString(id), "startTime", iso(from), "endTime", iso(to), "clientRequestId", key))));
     }
 }

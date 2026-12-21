@@ -157,7 +157,8 @@
         SELECT id, start_at, end_at, status
         FROM reservation
         WHERE resource_id = #{resourceId}
-          AND status IN ('RESERVED', 'CHECKED_IN')
+          AND (status IN ('PENDING_APPROVAL', 'RESERVED', 'CHECKED_IN')
+          <if test="includeCompleted">OR (status = 'COMPLETED' AND check_in_at IS NOT NULL)</if>)
           AND start_at &lt; #{dayEnd}
           AND end_at &gt; #{dayStart}
         ORDER BY start_at

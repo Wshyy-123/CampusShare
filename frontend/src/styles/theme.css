@@ -224,36 +224,15 @@ h3 {
   text-align: center;
   background: #252924;
 }
-.scope-link {
-  margin-top: auto;
-  padding: 32px 10px 20px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: #a7b4a3;
-  text-align: left;
-}
-.scope-link svg:last-child {
-  margin-left: auto;
-}
-.scope-link:hover {
-  color: var(--accent);
-}
 .sidebar-footer {
   display: flex;
+  margin-top: auto;
   gap: 10px;
   align-items: center;
   border-top: 1px solid #2c302b;
   padding: 22px 8px 0;
   font-size: 10px;
   color: #bcc6b9;
-}
-.sidebar-footer small {
-  display: block;
-  font-size: 10px;
-  color: #889882;
-  margin-top: 4px;
 }
 .small-brand {
   font-size: 25px;
@@ -265,22 +244,12 @@ h3 {
   flex: 1;
 }
 .topbar {
-  height: 76px;
+  min-height: 56px;
   padding: 0 36px;
   border-bottom: 1px solid #262925;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-}
-.breadcrumb {
-  font-size: 12px;
-  color: #9ba996;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.breadcrumb span {
-  color: #d7ddd5;
+  justify-content: flex-end;
 }
 .profile {
   display: flex;
@@ -1419,11 +1388,17 @@ h3 {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
   font-size: 11px;
   color: #b5bfb1;
 }
 .admin-toolbar > label:nth-child(2) {
-  min-width: 230px;
+  min-width: min(100%, 230px);
+}
+.admin-toolbar > label .input {
+  min-width: 0;
+  max-width: 100%;
 }
 .admin-tip {
   margin-left: auto;
@@ -1749,8 +1724,7 @@ h3 {
     height: 10px;
   }
   .workspace-label,
-  .sidebar-footer,
-  .scope-link {
+  .sidebar-footer {
     display: none;
   }
   .main-nav {
@@ -1781,18 +1755,10 @@ h3 {
     font-size: 9px;
   }
   .topbar {
-    height: 54px;
     padding: 0 20px;
-  }
-  .breadcrumb {
-    gap: 9px;
-    font-size: 10px;
   }
   .profile-name {
     font-size: 10px;
-  }
-  .profile-name small {
-    display: none;
   }
   .avatar {
     width: 28px;
@@ -2457,9 +2423,6 @@ h3 {
     min-height: 36px;
     padding: 5px 8px;
   }
-  .profile-name small {
-    display: none;
-  }
 }
 .two-column {
   display: grid;
@@ -2495,6 +2458,7 @@ h3 {
 }
 .date-controlbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 16px;
   padding: 18px;
@@ -2502,7 +2466,11 @@ h3 {
 }
 .date-controlbar label {
   max-width: 230px;
-  flex: 1;
+  flex: 1 1 150px;
+  min-width: 0;
+}
+.date-controlbar label .input {
+  width: 100%;
 }
 @media (max-width: 1100px) {
   .two-column {

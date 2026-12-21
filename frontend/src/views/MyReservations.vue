@@ -18,20 +18,27 @@ const loadError = ref("");
 
 const filters = [
   { value: "ALL", label: "全部记录" },
+  { value: "PENDING_APPROVAL", label: "待审批" },
   { value: "RESERVED", label: "待签到" },
   { value: "CHECKED_IN", label: "使用中" },
   { value: "COMPLETED", label: "已完成" },
   { value: "CANCELLED", label: "已取消" },
 ];
 
-const records = computed(() =>
-  state.bookings
-    .filter((b) => filter.value === "ALL" || b.state === filter.value)
-    .map((b) => ({
+const records = computed(() => {
+  const filtered = state.bookings.filter((b) => filter.value === "ALL" || b.state === filter.value);
+  if (isDemo) {
+    const terminal = (status: string) => Number(status === "COMPLETED" || status === "CANCELLED");
+    filtered.sort((a, b) => terminal(a.state) - terminal(b.state) ||
+      Date.parse(b.createdAt ?? `${b.date}T00:00:00+08:00`) -
+      Date.parse(a.createdAt ?? `${a.date}T00:00:00+08:00`) ||
+      b.id.localeCompare(a.id, undefined, { numeric: true }));
+  }
+  return filtered.map((b) => ({
       ...b,
       space: state.resources.find((s) => s.id === b.resourceId),
-    })),
-);
+    }));
+});
 
 let sequence = 0;
 async function refresh() {
@@ -60,7 +67,7 @@ function isDeadlinePassed(deadlineStr?: string | null) {
   return now.value >= Date.parse(deadlineStr);
 }
 function bookingDeadline(record: (typeof records.value)[number]) {
-  return checkInDeadline({ ...record, resourceType: record.space?.resourceType ?? record.space?.kind });
+  return checkInDeadline({ ...record, status: record.state, resourceType: record.space?.resourceType ?? record.space?.kind });
 }
 
 watch([filter, page], refresh);
@@ -68,33 +75,21 @@ onMounted(refresh);
 </script>
 
 <template>
-  <section class="page-intro">
-    <span class="eyebrow">MY SCHEDULE / 校园日程</span>
-    <h1>我的预约<span class="heading-note">安排好每一段校园时间。</span></h1>
-    <p>查看使用安排、确认到场，或在使用前调整预约。</p>
-  </section>
-
   <div class="section-heading">
-    <h2>
+    <h1 class="bookings-title">
       预约记录
       <span class="count-pill"
         >{{ isDemo ? records.length : state.bookingTotal }} 条记录</span
       >
-    </h2>
-    <div class="inline-actions">
-      <button
-        v-if="!isDemo"
-        class="button secondary"
-        :disabled="loading"
-        @click="refresh"
-      >
-        刷新列表</button
-      ><RouterLink class="button secondary" to="/resources"
-        >去发现空间<AppIcon name="arrow" :size="16"
-      /></RouterLink>
-    </div>
+    </h1>
+    <button v-if="!isDemo" class="button secondary" :disabled="loading" @click="refresh">
+      刷新列表
+    </button>
   </div>
 
+  <RouterLink v-if="!isDemo" class="text-link" to="/resources?kind=DISCUSSION_ROOM">
+    多元空间申请与受邀签到 <AppIcon name="chevron" :size="15" />
+  </RouterLink>
   <div class="simple-tabs" aria-label="预约状态筛选">
     <button
       v-for="item in filters"
@@ -120,6 +115,8 @@ onMounted(refresh);
         <SpaceScene
           :kind="record.space.kind"
           :variant="record.space.variant"
+          :code="record.space.code"
+          :area="record.space.area"
           :resource-type="record.space.resourceType"
         />
       </div>
@@ -168,7 +165,7 @@ onMounted(refresh);
         <p
           v-if="bookingDeadline(record) && record.state === 'RESERVED'"
           class="muted"
-          :style="{ color: isDeadlinePassed(bookingDeadline(record)) ? '#f56c6c' : '' }"
+          :class="{ 'deadline-passed': isDeadlinePassed(bookingDeadline(record)) }"
         >
           <template v-if="isDeadlinePassed(bookingDeadline(record))">
             已超过最晚到场时间，请刷新查看处理结果
@@ -179,6 +176,17 @@ onMounted(refresh);
         </p>
 
 
+        <p v-if="record.reviewReason" class="muted">驳回理由：{{ record.reviewReason }}</p>
+        <p v-else-if="record.state === 'PENDING_APPROVAL'" class="muted">等待管理员审批。</p>
+
+        <RouterLink
+          v-if="record.space?.kind === 'LIBRARY_SEAT'"
+          class="button secondary booking-detail-link"
+          :to="{ path: '/resources', query: { seat: record.resourceId } }"
+          >在座位图中查看<AppIcon name="seat" :size="15" />
+        </RouterLink>
+        <RouterLink v-if="!isDemo && record.state === 'COMPLETED'" class="button secondary booking-detail-link"
+          :to="{path:'/home',query:{again:record.id}}">再约一次</RouterLink>
         <RouterLink
           v-if="!isDemo"
           class="button secondary booking-detail-link"

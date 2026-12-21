@@ -27,13 +27,14 @@ const form = reactive<ResourceDraft>({
   area: "",
   floor: null,
 });
+import { roomRules } from "../utils/librarySpaces";
 const resourceTypes = [
+  ...Object.entries(roomRules).map(([value,r])=>({value,label:r.label})),
   { value: "LIBRARY_SEAT", label: "图书馆座位" },
   { value: "CLASSROOM", label: "教室" },
   { value: "BADMINTON", label: "羽毛球场" },
   { value: "TABLE_TENNIS", label: "乒乓球台" },
   { value: "TENNIS", label: "网球场" },
-  { value: "DISCUSSION_ROOM", label: "讨论室" },
 ];
 const typeLabels = Object.fromEntries(
   resourceTypes.map((type) => [type.value, type.label]),
@@ -142,28 +143,7 @@ onMounted(refresh);
 </script>
 
 <template>
-  <section class="page-intro">
-    <span class="eyebrow">CURATE EVERY SPACE</span>
-    <h1>准确维护，<span class="gradient-text">共享资源。</span></h1>
-    <p>集中维护资源名称、位置、类型和启用状态，供同学在发现空间页预约。</p>
-    <p class="muted">
-      同一地点、同一类型的编号标签不能重复；已有资源请直接编辑，停用资源也保留其编号。
-    </p>
-    <p class="muted">
-      停用会取消尚未使用的有效预约并保留历史；存在正在使用的预约时不能停用。重新启用不会恢复已取消预约。有预约历史的资源不能改类型。
-    </p>
-  </section>
-  <div class="section-heading">
-    <div>
-      <h2>资源管理</h2>
-      <p class="muted">
-        {{
-          isDemo
-            ? "管理员界面预览 · 保存只更新本次页面数据，刷新后重置"
-            : "数据写入主后端，权限与字段由服务端校验"
-        }}
-      </p>
-    </div>
+  <div class="section-heading resource-list-actions">
     <button class="button primary" @click="openCreate">
       <AppIcon name="plus" :size="18" />新增资源
     </button>
@@ -191,9 +171,6 @@ onMounted(refresh);
     <button class="button secondary" type="submit" :disabled="loading">
       {{ loading ? "加载中…" : "查询" }}
     </button>
-    <div class="admin-tip">
-      <AppIcon name="info" :size="17" />开放安排与教学占用由时段管理维护。
-    </div>
   </form>
   <div v-if="loading" class="panel empty-state" role="status">正在读取资源列表…</div>
   <p v-else-if="failed" class="panel empty-state" role="alert">
@@ -228,10 +205,14 @@ onMounted(refresh);
               >{{ item.enabled ? "启用" : "已停用" }}</span
             >
           </td>
-          <td>
+          <td class="table-actions">
             <button class="button secondary" @click="openEdit(item)">
               编辑
             </button>
+            <RouterLink class="button secondary"
+              :to="{ name: 'resource-management', query: { view: 'schedules', resourceId: item.id } }">
+              查看时段
+            </RouterLink>
           </td>
         </tr>
       </tbody>
@@ -272,13 +253,7 @@ onMounted(refresh);
           <AppIcon name="close" />
         </button>
       </div>
-      <p class="muted form-description">
-        {{
-          isDemo
-            ? "演示模式仅更新本次页面内存，不会写入数据库。"
-            : "保存场地信息。停用后，对应场地将按规则暂停预约。"
-        }}
-      </p>
+      <p v-if="isDemo" class="muted form-description">演示模式的改动在刷新后重置。</p>
       <label class="form-field"
         >资源名称<input
           v-model="form.name"
@@ -328,8 +303,17 @@ onMounted(refresh);
             v-model="form.area"
             class="input"
             maxlength="50"
-            placeholder="例如：东区 / 靠窗"
-        /></label>
+            :list="form.resourceType === 'LIBRARY_SEAT' ? 'library-areas' : undefined"
+            :placeholder="form.resourceType === 'LIBRARY_SEAT' ? '例如：综合阅览区' : '例如：东区'"
+          />
+          <datalist v-if="form.resourceType === 'LIBRARY_SEAT'" id="library-areas">
+            <option value="综合阅览区" />
+            <option value="人文社科阅览区" />
+            <option value="自然科学阅览区" />
+            <option value="报刊阅览区" />
+            <option value="电子阅览区" />
+          </datalist>
+        </label>
         <label class="form-field"
           >楼层<input
             v-model.number="form.floor"
@@ -339,11 +323,17 @@ onMounted(refresh);
             placeholder="例如：2"
         /></label>
       </div>
-      <div class="form-field">
-        <label class="available-filter"
-          ><input v-model="form.enabled" type="checkbox" />启用该资源</label
-        >
-      </div>
+      <label class="form-field">资源状态
+        <select v-model="form.enabled" class="input">
+          <option :value="true">启用资源</option>
+          <option :value="false">停用资源</option>
+        </select>
+      </label>
+      <details v-if="!isDemo" class="muted form-description">
+        <summary>编号与停用规则</summary>
+        <p>同一地点、同一类型的编号必须唯一，停用场地仍占用原编号。有预约历史的资源类型固定。</p>
+        <p>有使用中预约的场地须等使用结束后停用。停用会取消尚未使用的有效预约，重新启用后需重新预约。</p>
+      </details>
       <p v-if="formError" class="error-message" role="alert">{{ formError }}</p>
       <div class="modal-actions">
         <button class="button secondary" type="button" @click="dialog?.close()">
@@ -355,3 +345,9 @@ onMounted(refresh);
     </form>
   </dialog>
 </template>
+
+<style scoped>
+.resource-list-actions {
+  justify-content: flex-end;
+}
+</style>

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "vite";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readFile } from "node:fs/promises";
 import QRCode from "qrcode";
 import { createSSRApp, h } from "vue";
 import { renderToString } from "@vue/server-renderer";
@@ -149,6 +150,18 @@ try {
   assert.equal(url, `https://campus.example/places/${resourceId}`);
   assert.throws(() => placeCodeUrl(resourceId, "javascript:alert(1)"));
   assert.match(await QRCode.toDataURL(url), /^data:image\/png;base64,/);
+  const { attendanceHint, canCheckInAtVenue } = await server.ssrLoadModule("/src/utils/attendancePresentation.ts");
+  const opensAt = Date.parse(startTime) - 5 * 60_000;
+  const closesAt = Date.parse(startTime) + 15 * 60_000;
+  assert.match(attendanceHint(booking(), opensAt - 1), /09:55 起到场扫码签到/);
+  assert.equal(canCheckInAtVenue(booking(), opensAt - 1), false);
+  assert.equal(canCheckInAtVenue(booking(), opensAt), true);
+  assert.equal(canCheckInAtVenue(booking(), closesAt), true);
+  assert.equal(canCheckInAtVenue(booking(), closesAt + 1), false);
+  assert.equal(canCheckInAtVenue({ ...booking(), endTime: startTime }, Date.parse(startTime)), false);
+  assert.match(attendanceHint(booking(), Date.parse(startTime)), /现场张贴的二维码/);
+  const detailSource = await readFile(resolve(root, "src/views/ReservationDetailView.vue"), "utf8");
+  assert.doesNotMatch(detailSource, /PlaceCodeDialog|查看地点二维码|可提前查看/);
   const { default: router } = await server.ssrLoadModule(
     "/src/router/index.ts",
   );

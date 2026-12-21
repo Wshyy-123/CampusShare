@@ -6,9 +6,14 @@ import java.time.LocalDateTime;
 public final class SeatArrivalDeadline {
     private SeatArrivalDeadline() {}
 
-    public static LocalDateTime deadline(LocalDateTime acceptedAt) { return acceptedAt.plusMinutes(30); }
+    public static LocalDateTime deadline(LocalDateTime accepted, LocalDateTime start) {
+        var eight = start.toLocalDate().atTime(8, 0);
+        if (start.toLocalDate().isAfter(accepted.toLocalDate())) return eight;
+        var grace = accepted.plusMinutes(30);
+        return grace.isAfter(eight) ? grace : eight;
+    }
 
-    public static boolean expired(LocalDateTime acceptedAt, LocalDateTime now) {
-        return !now.isBefore(deadline(acceptedAt));
+    public static boolean expired(LocalDateTime accepted, LocalDateTime start, LocalDateTime end, LocalDateTime now) {
+        return !now.isBefore(end) || !now.isBefore(deadline(accepted, start));
     }
 }

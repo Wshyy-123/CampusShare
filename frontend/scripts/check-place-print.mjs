@@ -13,7 +13,7 @@ const source = await readFile(resolve(root, "src/views/PlaceCodePrintView.vue"),
 const script = parse(source).descriptor.scriptSetup.content
   .replace(/from "\.\.\/([^\"]+)"/g, 'from "/src/$1"')
   .replace('"/src/composables/useCampus"', '"virtual:print-check-service"');
-await writeFile(probe, `${script}\nexport {load,items,selected,cards,toggle,selectAll,clearAll,generate,print,loadError};\n`);
+await writeFile(probe, `${script}\nexport {load,category,items,selected,cards,toggle,selectAll,clearAll,generate,print,loadError};\n`);
 const savedWindow = globalThis.window;
 let prints = 0;
 globalThis.window = { location: { origin: "http://campus.example" }, print() { prints++; } };
@@ -21,6 +21,10 @@ const requests = [];
 const resources = Array.from({ length: 205 }, (_, index) => ({ id: String(9007199254740000n + BigInt(index)),
   name: `资源${index}`, location: "模拟楼", unitLabel: `C${index}`,
   resourceType: index < 130 ? "LIBRARY_SEAT" : "CLASSROOM", enabled: index !== 150 }));
+const [sport, quietPod, groupPod] = ["BADMINTON", "QUIET_POD", "GROUP_POD"].map(
+  (resourceType, i) => ({ ...resources[0], resourceType, id: String(9007199254740205n + BigInt(i)) }),
+);
+resources.push(sport, quietPod, groupPod);
 let fail = false;
 globalThis.__placePrintCheckService = { state: { resources: [] }, isDemo: false, loadManagedResources: async query => {
   requests.push(query);
@@ -54,13 +58,24 @@ try {
   const pending = component.generate(); component.toggle(a); await pending;
   assert.equal(component.cards.value.length, 0); // an old async generation cannot restore stale cards
   component.clearAll(); assert.equal(component.selected.value.size, 0);
+  component.toggle(a);
+  component.category.value = "SPORTS";
+  assert.deepEqual(component.items.value.map(({ id }) => id), [sport.id]);
+  component.selectAll();
+  component.category.value = "QUIET_POD";
+  assert.deepEqual(component.items.value.map(({ id }) => id), [quietPod.id]);
+  component.selectAll();
+  await component.generate();
+  assert.deepEqual(component.cards.value.map(({ id }) => id), [a, sport.id, quietPod.id]);
+  assert.ok(component.cards.value[1].url.endsWith(`/places/${sport.id}`));
+  assert.equal(component.cards.value[2].url, `http://campus.example/resources?kind=DISCUSSION_ROOM&booth=${quietPod.id}`);
   fail = true; await component.load(); assert.match(component.loadError.value, /资源分页加载失败/);
   const { loadAllManagedResources } = await server.ssrLoadModule("/src/utils/managedResourcePages.ts");
   const all = await loadAllManagedResources(async ({page}) => ({ page, size: 2, total: 5,
     items: resources.slice((page-1)*2, Math.min(page*2, 5)) }));
   assert.equal(all.length, 5);
   await assert.rejects(loadAllManagedResources(async () => ({ page: 1, size: 100, total: 2, items: [] })), /发生变化/);
-  console.log("PASS: all resource pages, opaque IDs, disabled resources, selection invalidation, async generation and print guards");
+  console.log("PASS: print categories, cross-category selection, quiet pod route, opaque IDs, disabled resources and print guards");
 } finally {
   await server.close(); await unlink(probe);
   if (savedWindow === undefined) delete globalThis.window; else globalThis.window = savedWindow;

@@ -1,3 +1,7 @@
+DROP TABLE IF EXISTS library_attendee;
+DROP TABLE IF EXISTS library_application;
+DROP TABLE IF EXISTS credit_appeal;
+DROP TABLE IF EXISTS resource_favorite;
 -- 隔离测试夹具：H2(MySQL 模式) 与 MySQL 5.7.26 均可执行。
 -- 不创建/切换数据库，避免影响共享库；测试库由 CI 或本地环境准备。
 DROP TABLE IF EXISTS schedule_exchange_batch;
@@ -76,6 +80,9 @@ CREATE TABLE reservation (
     arrival_deadline DATETIME(3) NULL,
     status VARCHAR(32) NOT NULL,
     cancel_reason VARCHAR(32),
+    review_reason VARCHAR(500),
+    -- H2 counts supplementary Unicode characters as two units. The service enforces 100 code points.
+    application_reason VARCHAR(200),
     check_in_at DATETIME(3),
     check_out_at DATETIME(3),
     created_at DATETIME(3) NOT NULL,
@@ -144,4 +151,44 @@ CREATE TABLE schedule_import_batch (
     request_hash CHAR(64) NULL,
     result_json LONGTEXT NULL,
     CONSTRAINT uq_test_import_batch_request UNIQUE (operator_id, client_request_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS resource_favorite (
+    user_id BIGINT NOT NULL,
+    resource_id BIGINT NOT NULL,
+    saved_at DATETIME(3) NOT NULL,
+    PRIMARY KEY (user_id,resource_id),
+    FOREIGN KEY (user_id) REFERENCES app_user(id),
+    FOREIGN KEY (resource_id) REFERENCES resource(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS credit_appeal (
+    violation_id BIGINT PRIMARY KEY,
+    explanation VARCHAR(500) NOT NULL,
+    submitted_at DATETIME(3) NOT NULL,
+    decision VARCHAR(16) NOT NULL DEFAULT 'PENDING',
+    reviewer_id BIGINT,
+    response VARCHAR(500),
+    reviewed_at DATETIME(3),
+    FOREIGN KEY (violation_id) REFERENCES violation_record(id),
+    FOREIGN KEY (reviewer_id) REFERENCES app_user(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS library_application (
+ reservation_id BIGINT PRIMARY KEY,
+ required_count INT NOT NULL,
+ review_state VARCHAR(16) NOT NULL,
+ proof MEDIUMBLOB,
+ reviewer BIGINT,
+ review_note VARCHAR(300),
+ reviewed_at DATETIME(3),
+ FOREIGN KEY (reservation_id) REFERENCES reservation(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS library_attendee (
+ reservation_id BIGINT NOT NULL,
+ user_id BIGINT NOT NULL,
+ arrived_at DATETIME(3),
+ PRIMARY KEY (reservation_id,user_id),
+ FOREIGN KEY (reservation_id) REFERENCES library_application(reservation_id),
+ FOREIGN KEY (user_id) REFERENCES app_user(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

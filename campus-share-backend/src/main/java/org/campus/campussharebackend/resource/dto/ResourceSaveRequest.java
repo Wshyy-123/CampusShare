@@ -13,7 +13,7 @@ public record ResourceSaveRequest(
         @NotBlank @Size(max = 100) String name,
         @NotBlank @Size(max = 100) String location,
         @NotBlank @Pattern(
-                regexp = "LIBRARY_SEAT|CLASSROOM|BADMINTON|TABLE_TENNIS|TENNIS|DISCUSSION_ROOM",
+                regexp = "LIBRARY_SEAT|CLASSROOM|BADMINTON|TABLE_TENNIS|TENNIS|DISCUSSION_ROOM|SEMINAR_2|SEMINAR_3|SEMINAR_6|CAREER_ROOM|QUIET_POD|GROUP_POD",
                 message = "不支持该资源类型") String resourceType,
         @NotBlank @Size(max = 50) String unitLabel,
         @NotNull Boolean enabled,

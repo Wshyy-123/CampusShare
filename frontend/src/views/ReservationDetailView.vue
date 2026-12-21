@@ -6,11 +6,12 @@ import { reservationsApi } from "../api/reservations";
 import type { Reservation } from "../types/api";
 import { useCampus } from "../composables/useCampus";
 import { useCurrentTime } from "../composables/useCurrentTime";
+import {roomRules,multiLink} from "../utils/librarySpaces";
 import LibraryCardPanel from "../components/LibraryCardPanel.vue";
 import { authState } from "../stores/auth";
-import PlaceCodeDialog from "../components/PlaceCodeDialog.vue";
 import { cancelReasonLabel, resourceTypeLabel, stateLabels, formatDateTime as presentDateTime } from "../utils/presentation";
 import StatusBadge from "../components/StatusBadge.vue";
+import AppIcon from "../components/common/AppIcon.vue";
 import { checkInDeadline, attendanceHint } from "../utils/attendancePresentation";
 
 const SPORTS_TYPES = ["BADMINTON", "TABLE_TENNIS", "TENNIS"];
@@ -18,7 +19,6 @@ const SPORTS_TYPES = ["BADMINTON", "TABLE_TENNIS", "TENNIS"];
 const route = useRoute();
 const campus = useCampus();
 const now = useCurrentTime();
-const placeCode = ref<InstanceType<typeof PlaceCodeDialog> | null>(null);
 const reservation = ref<Reservation | null>(null);
 const loading = ref(true);
 const error = ref("");
@@ -33,9 +33,11 @@ const isSports = computed(
 );
 const isDiscussionRoom = computed(() => reservation.value?.resourceType === "DISCUSSION_ROOM");
 
-// 取消规则保持不变：座位不能主动取消，仅未开始的体育/教室/讨论室可取消
+// 座位按到馆截止时间，其余场地按预约开始时间。
 const canCancel = computed(() => {
   const current = reservation.value;
+  if (current?.resourceType==="LIBRARY_SEAT") return current.status==="RESERVED" &&
+    !!current.arrivalDeadline && now.value<Date.parse(current.arrivalDeadline);
   if (
     !current ||
     (!isSports.value &&
@@ -43,7 +45,8 @@ const canCancel = computed(() => {
   )
     return false;
   return (
-    current.status === "RESERVED" && Date.parse(current.startTime) > now.value
+    (current.status === "RESERVED" || current.status === "PENDING_APPROVAL") &&
+    Date.parse(current.startTime) > now.value
   );
 });
 const displayedDeadline = computed(() => reservation.value ? checkInDeadline(reservation.value) : null);
@@ -109,7 +112,7 @@ onBeforeUnmount(() => {
       <div>
         <p class="small">
           <RouterLink to="/bookings" class="back-link"
-            >← 返回我的预约</RouterLink
+            ><AppIcon name="back" :size="16" />返回我的预约</RouterLink
           >
         </p>
         <h1>预约详情</h1>
@@ -166,15 +169,15 @@ onBeforeUnmount(() => {
             <dt>当前状态</dt>
             <dd>{{ stateLabels[reservation.status] }}</dd>
           </div>
-          <div class="detail-item">
-            <dt>预约成功时间</dt>
+          <div v-if="reservation.status !== 'PENDING_APPROVAL' && reservation.cancelReason !== 'APPROVAL_REJECTED' && reservation.cancelReason !== 'APPROVAL_EXPIRED'" class="detail-item">
+            <dt>预约受理时间</dt>
             <dd>{{ formatDateTime(reservation.acceptedAt) }}</dd>
           </div>
 
           <!-- 1. 判断是否讨论室，显示"无需签到" -->
           <!-- 2. 如果已超时未签到，文字变红 -->
 
-          <div class="detail-item">
+          <div v-if="reservation.status !== 'PENDING_APPROVAL'" class="detail-item">
             <dt>最晚确认时间</dt>
             <dd :class="{ 'text-red': deadlineExpired }">
               <template v-if="isDiscussionRoom">无需签到</template>
@@ -193,6 +196,14 @@ onBeforeUnmount(() => {
           <div v-if="reservation.status === 'CANCELLED'" class="detail-item">
             <dt>取消原因</dt>
             <dd>{{ cancelReasonLabel(reservation.cancelReason) ?? reservation.cancelReason ?? "—" }}</dd>
+          </div>
+          <div v-if="reservation.applicationReason" class="detail-item">
+            <dt>申请理由</dt>
+            <dd>{{ reservation.applicationReason }}</dd>
+          </div>
+          <div v-if="reservation.reviewReason" class="detail-item">
+            <dt>驳回理由</dt>
+            <dd>{{ reservation.reviewReason }}</dd>
           </div>
           <div class="detail-item">
             <dt>创建时间</dt>
@@ -230,6 +241,9 @@ onBeforeUnmount(() => {
         </dl>
       </section>
 
+      <button v-if="canCancel && reservation.resourceType==='LIBRARY_SEAT'" class="button secondary" :disabled="actionLoading" @click="cancel">取消座位预约</button>
+      <p v-if="reservation.resourceType==='LIBRARY_SEAT' && (actionMessage || actionError)" role="status">{{actionMessage || actionError}}</p>
+      <RouterLink v-if="roomRules[reservation.resourceType]" class="button primary" :to="multiLink()">查看申请、签到与取消</RouterLink>
       <LibraryCardPanel
         v-if="reservation.resourceType === 'LIBRARY_SEAT'"
         :reservation="reservation"
@@ -256,7 +270,7 @@ onBeforeUnmount(() => {
           预约开始前可取消，取消后立即释放时段并保留记录。开始后不可主动取消。
         </p>
         <p v-else class="small">
-          使用前可取消；开始后15分钟内且未结束时签到；已签到后到预约结束自动释放。体育预约结束后可扫码记录签退。
+          预约开始前可取消。已签到的预约到期自动释放。
         </p>
         <div style="display: flex; gap: 12px; flex-wrap: wrap; margin: 12px 0">
           <button
@@ -266,15 +280,6 @@ onBeforeUnmount(() => {
             @click="cancel"
           >
             使用前取消
-          </button>
-
-          <button
-            v-if="!isDiscussionRoom"
-            class="button secondary"
-            :disabled="actionLoading"
-            @click="placeCode?.open(reservation.resourceId, reservation.resourceName, reservation.location)"
-          >
-            查看地点二维码
           </button>
 
           <p v-if="!isDiscussionRoom" class="small">
@@ -287,14 +292,7 @@ onBeforeUnmount(() => {
         <p v-if="actionError" class="alert alert-warning">{{ actionError }}</p>
       </div>
 
-      <div
-        v-if="isSports || reservation.resourceType === 'CLASSROOM'"
-        class="alert alert-warning"
-      >
-        教室和体育到期由后台自动释放；体育签退单独记录，不依赖签退才能释放。
-      </div>
     </div>
-    <PlaceCodeDialog ref="placeCode" />
   </section>
 </template>
 
@@ -307,7 +305,7 @@ onBeforeUnmount(() => {
 /* 【修改点 6】：新增超时警告的红色文本样式 */
 /* ========================================== */
 .text-red {
-  color: #f56c6c;
+  color: var(--danger-text);
   font-weight: bold;
 }
 </style>

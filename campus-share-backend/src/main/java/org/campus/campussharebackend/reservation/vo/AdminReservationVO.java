@@ -14,6 +14,8 @@ public record AdminReservationVO(
         String status,
         String createdAt,
         String arrivalDeadline,
-        String cancelReason
+        String cancelReason,
+        String reviewReason,
+        String applicationReason
 ) {
 }
