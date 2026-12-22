@@ -23,7 +23,8 @@ const credit=ref<{score:number;grade:string}>();
 const router = useRouter();
 const route = useRoute();
 const now = useCurrentTime();
-const day = computed(() => localDate(new Date(now.value)));
+const nextDay = ref(false);
+const day = computed(() => localDate(new Date(now.value + (nextDay.value ? 86400000 : 0))));
 const summary = ref<Summary>();
 const error = ref("");
 const busy = ref(false);
@@ -90,9 +91,26 @@ const needsApplicationReason = computed(() => source.value?.kind === "CLASSROOM"
 const applicationReasonLength = computed(() => Array.from(applicationReason.value.trim()).length);
 const validApplicationReason = computed(() => !needsApplicationReason.value ||
   (applicationReasonLength.value > 0 && applicationReasonLength.value <= 100));
-const options = ref<number[]>([]);
 const startHour = computed(()=>start.value/60);
-const finish = computed(()=>(start.value+minutes.value)/60);
+const customEnd = ref<number|null>(null);
+const endMinute = computed(()=>customEnd.value ?? start.value+minutes.value);
+const finish = computed(()=>endMinute.value/60);
+const exactEnd = computed({
+  get:()=>endMinute.value<0 || endMinute.value>1440 || (start.value<0 && customEnd.value===null)
+    ? "" : formatHour(finish.value%24),
+  set:(value:string)=>{
+    const m=Math.round(timeToHour(value)*60);
+    customEnd.value=Number.isFinite(m)?m || 1440:-1;
+    problem.value="";
+  }
+});
+const rangeIssue = computed(()=>{
+  if(start.value<0) return "请选择开始时间。";
+  if(endMinute.value<0 || endMinute.value>1440) return "请选择结束时间，最晚可选当天午夜。";
+  if(endMinute.value<=start.value) return "结束时间须晚于开始时间。";
+  if(source.value?.kind==="SPORTS" && endMinute.value-start.value>90) return "体育场所单次最多预约 90 分钟。";
+  return "";
+});
 const usage = computed(()=>{
   const count = new Map<string,number>();
   for (const r of summary.value?.recent ?? []) if (r.status==="COMPLETED")
@@ -109,24 +127,25 @@ function commonStart(type?:string) {
   return [...counts].sort((a,b)=>b[1]-a[1])[0]?.[0]??-1;
 }
 function zone(s:Space) { return s.area || s.building || s.location; }
-function available(s:Space, minute:number) {
-  return minute>=0 && !s.disabled && campus.isPeriodAvailable(s.id,day.value,minute/60,(minute+minutes.value)/60);
+function available(s:Space, minute:number, end=minute+minutes.value) {
+  return minute>=0 && !s.disabled && campus.isPeriodAvailable(s.id,day.value,minute/60,end/60);
 }
 const choices = computed(()=>{
   const original = source.value;
-  if (!original || start.value<0 || slotStart(day.value,startHour.value)<now.value) return [];
+  if (!original || rangeIssue.value || slotStart(day.value,startHour.value)<now.value) return [];
   const same = (s:Space)=>zone(s)===zone(original);
   const score = (s:Space)=>usage.value.get(s.id)??0;
   const starred=(s:Space)=>favorites.value.includes(s.id);
   const repeat=(s:Space)=>!quick.value && s.id===original.id;
   return campus.state.resources.filter(s=>s.resourceType===original.resourceType &&
-    s.kind===original.kind && available(s,start.value)).sort((a,b)=>
+    s.kind===original.kind && available(s,start.value,endMinute.value)).sort((a,b)=>
       Number(repeat(b))-Number(repeat(a)) || score(b)-score(a) ||
       Number(starred(b))-Number(starred(a)) || Number(same(b))-Number(same(a)) ||
       a.code.localeCompare(b.code,"zh",{numeric:true})).slice(0,3).map(s=>({s,
     reason:repeat(s)?"上次使用":score(s)?"曾经使用":starred(s)?"已收藏":!quick.value && same(s)?"同一区域":"同类可约"}));
 });
 async function prepare(row?:Reservation, seed?:Space) {
+  nextDay.value=false;
   if(row && roomRules[row.resourceType]){await router.push(multiLink(row.resourceId)); return;}
   if (row?.resourceType==="LIBRARY_SEAT" || seed?.resourceType==="LIBRARY_SEAT") {
     if(busy.value) return;
@@ -162,11 +181,17 @@ async function prepare(row?:Reservation, seed?:Space) {
   }
   if (!source.value) return;
 
+  await refreshTimes(original);
+}
+let originalMinute = -1;
+async function refreshTimes(original: number) {
+  if (!source.value || busy.value) return;
+  originalMinute = original;
+  customEnd.value=null;
   start.value=-1;
-  options.value=[];
   problem.value="";
   busy.value=true;
-  dialog.value?.showModal();
+  if (!dialog.value?.open) dialog.value?.showModal();
   try {
     const peers = campus.state.resources.filter(s=>s.resourceType===source.value?.resourceType && !s.disabled);
     const ready = await Promise.all(peers.map(s=>campus.loadAvailability(s.id,day.value)));
@@ -186,16 +211,16 @@ async function prepare(row?:Reservation, seed?:Space) {
       for(const candidate of [original,common]) if(candidate>=from && candidate<=last) times.add(candidate);
       for(let m=Math.ceil(from/15)*15;m<=last;m+=15) times.add(m);
     }
-    options.value=[...times].sort((a,b)=>a-b);
+    const candidates=[...times].sort((a,b)=>a-b);
     preferredMinute.value=times.has(common)?common:-1;
-    if(quick.value && options.value.length) start.value=times.has(common)?common:
-      options.value.find(m=>m>=first+2 && m%15===0) ?? options.value[0]!;
+    if(quick.value && candidates.length) start.value=times.has(common)?common:
+      candidates.find(m=>m>=first+2 && m%15===0) ?? candidates[0]!;
     else if(!quick.value && times.has(original) && available(source.value,original)) start.value=original;
     else {
       const block=campus.blocks(source.value.id,day.value).find(b=>b.start*60<original+minutes.value && b.end*60>original);
       const reason=quick.value?"":source.value.disabled?"原场地已停用或下架。":original<first?"原时段已过。":
         block?"原时段已有"+block.label+"。":"原场地在该时段未开放。";
-      problem.value=reason+(options.value.length?"请重新选择时间。":"今天没有符合时长的空档，请缩短时长或换场地。");
+      problem.value=reason+(candidates.length?"请重新选择时间。":"所选日期没有符合时长的空档，请缩短时长或换场地。");
     }
     if(valid.length!==peers.length)problem.value+=" 部分场地加载失败，结果仅含已核实场地。";
   } finally { busy.value=false; }
@@ -217,10 +242,6 @@ async function submit(s:Space) {
       await router.push("/bookings");
     } else {
       problem.value=campus.state.error || "请重新选择时间。";
-      if(!available(s,start.value)) {
-        const peers=campus.state.resources.filter(p=>p.resourceType===s.resourceType && !p.disabled);
-        options.value=options.value.filter(m=>peers.some(p=>available(p,m)));
-      }
     }
   } finally { busy.value=false; }
 }
@@ -278,17 +299,19 @@ async function submit(s:Space) {
   </div>
   <dialog ref="dialog" aria-label="再约一次" @cancel="busy && $event.preventDefault()">
     <header><h2>{{quick?"为你推荐":"再约一次"}}</h2><button class="button secondary" :disabled="busy" @click="dialog?.close()">关闭</button></header>
-    <p>{{quick?typeLabels[selectedType]:source?.name}} · 今天 · {{minutes}} 分钟</p>
-    <p v-if="busy">正在处理…</p><p role="status">{{problem}}</p>
-    <select v-if="options.length" v-model="start" aria-label="今天的预约时段" :disabled="busy" @change="problem=''">
-      <option :value="-1">选择时段</option>
-      <option v-if="start>=0 && !options.includes(start)" :value="start">自选时间</option>
-      <option v-for="m in options" :key="m" :value="m" :disabled="slotStart(day,m/60)<now">{{formatHour(m/60)}} – {{formatHour((m+minutes)/60)}}</option>
-    </select>
-    <label v-if="options.length">自选开始时间
-      <input v-model="exactTime" type="time" step="60" :disabled="busy">
-      <span v-if="start>=0 && finish<=24"> 至 {{formatHour(finish)}}</span>
+    <p>{{quick?typeLabels[selectedType]:source?.name}}<span v-if="!rangeIssue"> · {{endMinute-start}} 分钟</span></p>
+    <label v-if="source?.kind==='CLASSROOM' || source?.kind==='SPORTS'">预约日期
+      <select v-model="nextDay" :disabled="busy" @change="refreshTimes(originalMinute)">
+        <option :value="false">今天</option><option :value="true">明天</option>
+      </select>
     </label>
+    <p v-if="busy">正在处理…</p><p role="status">{{problem}}</p>
+    <div class="time-fields">
+      <label>开始时间<input v-model="exactTime" type="time" step="60" :disabled="busy"></label>
+      <label>结束时间<input v-model="exactEnd" type="time" step="60" :disabled="busy"></label>
+    </div>
+    <p v-if="!busy && !problem && rangeIssue" role="status">{{rangeIssue}}</p>
+    <p v-if="endMinute===1440">结束时间为次日 00:00。</p>
     <label v-if="needsApplicationReason" class="application-reason">
       教室申请理由 <span>必填，最多 100 字</span>
       <textarea v-model="applicationReason" rows="3" maxlength="200" required
@@ -296,8 +319,8 @@ async function submit(s:Space) {
       <small>{{ Array.from(applicationReason).length }} / 100</small>
     </label>
     <p v-if="start>=0 && start===preferredMinute">这个开始时间曾用于你已完成的同类预约。</p>
-    <h3 v-if="start>=0">本时段可约场地</h3>
-    <p v-if="start>=0 && !choices.length">该时段无法连续使用，请换一个时间。</p>
+    <h3 v-if="!rangeIssue && !busy">本时段可约场地</h3>
+    <p v-if="!rangeIssue && !busy && !choices.length">该时段无法连续使用，请换一个时间。</p>
     <div class="line" v-for="{s,reason} in choices" :key="s.id"><div>{{s.name}}<small>{{reason}} · {{s.location}}</small></div>
       <button class="button primary" :disabled="busy || !validApplicationReason" @click="submit(s)">确认预约</button></div>
     <RouterLink v-if="!busy" class="home-link" :to="{path:'/resources',query:{kind:source?.kind}}">查看同类场地 <AppIcon name="chevron" :size="15" /></RouterLink>
@@ -306,6 +329,10 @@ async function submit(s:Space) {
 </template>
 
 <style scoped>
+.time-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:14px;margin-block:6px 14px}
+.time-fields label{display:grid;gap:6px;min-width:0}
+.time-fields input{width:100%;min-width:0}
+.application-reason{display:block;margin-top:14px}
 .personal{display:grid;gap:20px;min-width:0;color:var(--text)}
 h2,h3,p{margin:0}h2{font-size:21px}
 header,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}

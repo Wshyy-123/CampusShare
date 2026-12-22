@@ -85,12 +85,14 @@ public interface ReservationRepository {
     long countMine(@Param("userId") long userId,
                    @Param("status") String status,
                    @Param("from") LocalDateTime from,
-                   @Param("to") LocalDateTime to);
+                   @Param("to") LocalDateTime to,
+                   @Param("resourceTypes") java.util.Set<String> resourceTypes);
 
     List<ReservationRow> listMine(@Param("userId") long userId,
                                   @Param("status") String status,
                                   @Param("from") LocalDateTime from,
                                   @Param("to") LocalDateTime to,
+                                  @Param("resourceTypes") java.util.Set<String> resourceTypes,
                                   @Param("offset") long offset,
                                   @Param("size") int size);
 

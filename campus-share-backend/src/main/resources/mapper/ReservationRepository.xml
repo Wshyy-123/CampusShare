@@ -85,10 +85,18 @@
           AND res.user_id = #{userId}
     </select>
 
-    <select id="countMine" resultType="long">
-        SELECT COUNT(*)
-        FROM reservation res
+    <sql id="categoryFilter">
+        <if test="resourceTypes != null and !resourceTypes.isEmpty()">
+            AND r.resource_type IN
+            <foreach collection="resourceTypes" item="type" open="(" separator="," close=")">
+                #{type}
+            </foreach>
+        </if>
+    </sql>
+
+    <sql id="mineFilter">
         WHERE res.user_id = #{userId}
+        <include refid="categoryFilter"/>
         <if test="status != null and status != ''">
             AND res.status = #{status}
         </if>
@@ -98,6 +106,13 @@
         <if test="to != null">
             AND res.start_at &lt; #{to}
         </if>
+    </sql>
+
+    <select id="countMine" resultType="long">
+        SELECT COUNT(*)
+        FROM reservation res
+        JOIN resource r ON r.id = res.resource_id
+        <include refid="mineFilter"/>
     </select>
 
     <select id="listMine" resultType="org.campus.campussharebackend.reservation.entity.ReservationRow">
@@ -109,16 +124,7 @@
         r.unit_label
         FROM reservation res
         JOIN resource r ON r.id = res.resource_id
-        WHERE res.user_id = #{userId}
-        <if test="status != null and status != ''">
-            AND res.status = #{status}
-        </if>
-        <if test="from != null">
-            AND res.start_at &gt;= #{from}
-        </if>
-        <if test="to != null">
-            AND res.start_at &lt; #{to}
-        </if>
+        <include refid="mineFilter"/>
         ORDER BY CASE WHEN res.status IN ('PENDING_APPROVAL', 'RESERVED', 'CHECKED_IN') THEN 0 ELSE 1 END,
                  res.created_at DESC, res.id DESC
         LIMIT #{size} OFFSET #{offset}
@@ -126,14 +132,9 @@
 
     <sql id="adminFilter">
         <where>
-            <if test="resourceTypes != null and !resourceTypes.isEmpty()">
-                AND r.resource_type IN
-                <foreach collection="resourceTypes" item="type" open="(" separator="," close=")">
-                    #{type}
-                </foreach>
-            </if>
+            <include refid="categoryFilter"/>
             <if test="location != null and location != ''">
-                AND r.location LIKE CONCAT('%', #{location}, '%')
+                AND (r.location LIKE CONCAT('%', #{location}, '%') OR r.unit_label LIKE CONCAT('%', #{location}, '%'))
             </if>
             <if test="from != null">
                 AND res.start_at &gt;= #{from}

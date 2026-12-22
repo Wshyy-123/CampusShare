@@ -142,7 +142,7 @@ export interface ResourcePayload {
   floor?: number | null;
 }
 
-export type ScheduleType = "OPEN" | "TEACHING" | "EXTERNAL" | "DISABLED";
+export type ScheduleType = "OPEN" | "TEACHING" | "EXAM" | "ACTIVITY" | "OTHER" | "EXTERNAL" | "DISABLED";
 
 export interface Schedule {
   scheduleId: string;

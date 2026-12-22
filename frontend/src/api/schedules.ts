@@ -18,6 +18,12 @@ export const schedulesApi = {
 
   create(payload: ScheduleCreatePayload): Promise<Schedule> {
     const resourceId = encodeURIComponent(payload.resourceId);
+    if (["EXAM", "ACTIVITY", "OTHER"].includes(payload.type)) {
+      const { type, startTime, endTime, note } = payload;
+      return request<Schedule>(`/admin/resources/${resourceId}/occupancies`, {
+        method: "POST", body: JSON.stringify({ type, startTime, endTime, note }),
+      });
+    }
     const body =
       payload.type === "OPEN"
         ? {

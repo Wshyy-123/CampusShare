@@ -7,6 +7,7 @@ import { HttpError, request } from "./http";
 import { schedulesApi } from "./schedules";
 import { localDate } from "../utils/presentation";
 import { hasStarted, isBookingDay } from "../utils/bookingTime";
+import { blockLabel, typeLabels } from "../utils/scheduleLabels";
 import { validBookingRange } from "../utils/bookingRange";
 import type {
   Availability,
@@ -15,6 +16,7 @@ import type {
   Resource,
   ResourcePayload,
   Reservation,
+  ReservationCategory,
   Interval,
   Schedule,
   ScheduleType,
@@ -69,6 +71,10 @@ function instant(value: unknown): asserts value is string {
 function hour(value: string, date: string) {
   return (Date.parse(value) - Date.parse(`${date}T00:00:00+08:00`)) / hourMs;
 }
+function closingHourFor(value: Availability | undefined, date: string) {
+  if (!value?.openings.length) return undefined;
+  return Math.min(24, Math.max(...value.openings.map(v => hour(v.endTime, date))));
+}
 function interval(value: Interval) {
   requireValue(value && typeof value === "object");
   instant(value.startTime);
@@ -83,7 +89,7 @@ function scheduleToState(value: unknown): Schedule {
   instant(v.startTime);
   instant(v.endTime);
   requireValue(
-    ["OPEN", "TEACHING", "EXTERNAL", "DISABLED"].includes(v.type as string),
+    typeof v.type === "string" && Object.hasOwn(typeLabels, v.type),
   );
   requireValue(typeof v.resourceName === "string");
   requireValue(v.note === null || typeof v.note === "string");
@@ -226,7 +232,7 @@ export function createApiCampusService(
     if (version !== epoch)
       throw new HttpError("AUTH_CHANGED", "登录状态已变化，请重新加载");
   }
-  async function loadBookings(status?: string, page = 1, size = 10) {
+  async function loadBookings(status?: string, page = 1, size = 10, category?: ReservationCategory) {
     const version = epoch;
     const sequence = ++bookingRequest;
     if (authState.user?.role === "RESOURCE_ADMIN") {
@@ -234,7 +240,7 @@ export function createApiCampusService(
       state.bookingTotal = 0;
       return;
     }
-    const result = await reservationsApi.mine({ status, page, size });
+    const result = await reservationsApi.mine({ status, page, size, category });
     current(version);
     requireValue(
       result &&
@@ -305,12 +311,7 @@ export function createApiCampusService(
                 Math.min(...value.openings.map((v) => hour(v.startTime, date))),
               )
             : 0,
-          close: value.openings.length
-            ? Math.min(
-                24,
-                Math.max(...value.openings.map((v) => hour(v.endTime, date))),
-              )
-            : 0,
+          close: closingHourFor(value, date) ?? 0,
         });
       }
       cache[key] = value;
@@ -327,7 +328,7 @@ export function createApiCampusService(
           kind:
             b.blockType === "TEACHING"
               ? ("TEACHING" as const)
-              : b.blockType === "EXTERNAL"
+              : ["EXTERNAL", "EXAM", "ACTIVITY", "OTHER"].includes(b.blockType)
                 ? ("EXTERNAL" as const)
                 : ("MAINTENANCE" as const),
           note: b.reason,
@@ -347,16 +348,11 @@ export function createApiCampusService(
         id: `block-${i}`,
         start: Math.max(0, hour(b.startTime, date)),
         end: Math.min(24, hour(b.endTime, date)),
-        label:
-          b.blockType === "TEACHING"
-            ? "教学占用"
-            : b.blockType === "EXTERNAL"
-              ? "外部占用"
-              : "停用维护",
+        label: blockLabel(b.blockType),
         style:
           b.blockType === "TEACHING"
             ? "teaching"
-            : b.blockType === "EXTERNAL"
+            : ["EXTERNAL", "EXAM", "ACTIVITY", "OTHER"].includes(b.blockType)
               ? "external"
               : "maintenance",
       })),
@@ -400,7 +396,7 @@ export function createApiCampusService(
         reason: !value.resource.enabled
           ? "场地已停用"
           : !isBookingDay(date)
-            ? "仅限当天预约"
+            ? "仅可预约今天或明天"
             : hasStarted(date, start)
               ? "已过期"
               : available
@@ -421,9 +417,18 @@ export function createApiCampusService(
     state.resources = resources;
     await loadBookings();
     current(version);
-    await Promise.all(
-      state.resources.map((r) => loadAvailability(r.id, localDate())),
-    );
+    // 限制首页首次同步的并发量，避免同时发出整个目录的请求。
+    const date = localDate();
+    const pending = resources.values();
+    const workers = Array.from({ length: Math.min(6, resources.length) }, async () => {
+      for (let item = pending.next(); !item.done; item = pending.next()) {
+        current(version);
+        await loadAvailability(item.value.id, date);
+      }
+    });
+    const results = await Promise.allSettled(workers);
+    const failure = results.find(result => result.status === "rejected");
+    if (failure) throw failure.reason;
     current(version);
     state.ready = true;
     state.error = "";
@@ -793,6 +798,7 @@ export function createApiCampusService(
     slots,
     blocks,
     reserve,
+    closingHour: (id, date) => closingHourFor(cache[id + "/" + date], date),
     freeMinutes(id,date) {
       const row=cache[id+"/"+date];
       if(!row?.resource.enabled) return [];

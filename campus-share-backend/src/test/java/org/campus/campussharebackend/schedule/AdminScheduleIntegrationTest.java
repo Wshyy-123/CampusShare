@@ -22,6 +22,23 @@ class AdminScheduleIntegrationTest extends IntegrationTestBase {
 
     private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"EXAM", "ACTIVITY", "OTHER"})
+    void manualOccupancyRespectsTypeAndOverlap(String type) throws Exception {
+        var start = LocalDate.now(ZONE).plusDays(2).atTime(13, 0);
+        var data = body(java.util.Map.of("type", type, "startTime", iso(start), "endTime", iso(start.plusHours(1)), "note", "测试"));
+        String url = "/api/v1/admin/resources/101/occupancies";
+        var result = mockMvc.perform(post(url).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(data))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.type").value(type)).andReturn();
+        String path = "/api/v1/admin/schedules/" + objectMapper.readTree(result.getResponse().getContentAsString()).at("/data/scheduleId").asText();
+        mockMvc.perform(post(url).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(data))
+                .andExpect(status().isConflict());
+        mockMvc.perform(delete(path).param("type","TEACHING").with(csrf())).andExpect(status().isNotFound());
+        mockMvc.perform(put(path).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(data.replace("测试","修改")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.note").value("修改"));
+        mockMvc.perform(delete(path).param("type",type).with(csrf())).andExpect(status().is2xxSuccessful());
+    }
+
     private String tomorrowDate() {
         return LocalDate.now(ZONE).plusDays(1).toString();
     }

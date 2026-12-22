@@ -332,6 +332,12 @@ public class ScheduleImportService {
         ExpandedSlot previous = null;
         for (var slot : sorted) {
             if (!seen.add(slot.key())) continue;
+            if (resources.listBlocksForDate(slot.resourceId(), slot.startAt(), slot.endAt()).stream()
+                    .anyMatch(b -> java.util.Set.of("EXAM", "ACTIVITY", "OTHER").contains(b.getBlockType()))) {
+                overlaps.add(slot.key());
+                errors.add(item(slot, "ERROR", "OCCUPANCY_CONFLICT", "课程与考试、活动或其他占用重叠", null, List.of()));
+                continue;
+            }
             if (previous != null && previous.resourceId() == slot.resourceId() && slot.startAt().isBefore(previous.endAt())) {
                 overlaps.add(slot.key());
                 errors.add(item(slot, "ERROR", "FILE_OVERLAP", "本文件内与第 " + previous.rowNumber() + " 行课程重叠",

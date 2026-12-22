@@ -77,8 +77,8 @@ paths:
         教室申请必须携带去除首尾空白后长度为1至100个Unicode字符的applicationReason，其他资源可省略该字段。
         教室预约写入PENDING_APPROVAL并暂占所申请时段，其他资源写入RESERVED。相同clientRequestId且参数一致时返回原预约；
         参数不一致返回409 IDEMPOTENCY_CONFLICT。新建返回201，幂等重放返回200。
-        所有资源的新请求仅支持Asia/Shanghai当天，开始不得早于服务端当前时间，结束不得跨过当天末尾边界。
-        未来开始日期或跨天请求返回400 SAME_DAY_ONLY；已存在记录的幂等找回不新增预约。
+        教室和体育场地支持Asia/Shanghai今天和明天，开始不得早于服务端当前时间，结束最晚为所选日次日零点。
+        超出可预约日期范围或跨天的教室、体育请求返回400 SAME_DAY_ONLY；已存在记录的幂等找回不新增预约。
         数据库并发锁冲突返回409 RESERVATION_RETRY，可使用原clientRequestId重试。
       parameters:
         - $ref: '#/components/parameters/CsrfHeader'
@@ -165,8 +165,14 @@ paths:
     get:
       operationId: listMyReservations
       summary: 我的预约（XIA-6）
-      description: 仅返回当前登录用户的预约；按开始时间倒序。分页 page 从 1 开始，size 默认 20、上限 100。
+      description: 仅返回当前登录用户的预约。筛选后，待审批、已预约及使用中的记录优先，再按创建时间和预约编号倒序分页。page 从 1 开始，size 默认 20、上限 100。
       parameters:
+        - name: category
+          in: query
+          schema:
+            type: string
+            enum: [LIBRARY, CLASSROOM, SPORTS]
+          description: 可选场地分类。LIBRARY 包含图书馆座位及多元空间。省略时查所有类别。
         - name: status
           in: query
           schema:

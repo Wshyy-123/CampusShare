@@ -36,14 +36,14 @@
         SELECT id, resource_id, block_type, start_at, end_at, reason
         FROM resource_block
         WHERE id = #{id}
-          AND block_type = 'TEACHING'
+          AND block_type IN ('TEACHING','EXAM','ACTIVITY','OTHER')
     </select>
 
     <select id="lockOpening" resultType="org.campus.campussharebackend.resource.entity.OpeningRecord">
         SELECT id, resource_id, start_at, end_at, note FROM resource_opening WHERE id = #{id} FOR UPDATE
     </select>
     <select id="lockTeachingBlock" resultType="org.campus.campussharebackend.resource.entity.BlockRecord">
-        SELECT id, resource_id, block_type, start_at, end_at, reason FROM resource_block WHERE id = #{id} AND block_type = 'TEACHING' FOR UPDATE
+        SELECT id, resource_id, block_type, start_at, end_at, reason FROM resource_block WHERE id = #{id} AND block_type IN ('TEACHING','EXAM','ACTIVITY','OTHER') FOR UPDATE
     </select>
 
     <insert id="insertOpening" parameterType="org.campus.campussharebackend.resource.entity.OpeningRecord"
@@ -55,7 +55,7 @@
     <insert id="insertTeachingBlock" parameterType="org.campus.campussharebackend.resource.entity.BlockRecord"
             useGeneratedKeys="true" keyProperty="id">
         INSERT INTO resource_block (resource_id, block_type, start_at, end_at, reason, source_batch_id)
-        VALUES (#{resourceId}, 'TEACHING', #{startAt}, #{endAt}, #{reason}, #{sourceBatchId})
+        VALUES (#{resourceId}, #{blockType}, #{startAt}, #{endAt}, #{reason}, #{sourceBatchId})
     </insert>
 
     <update id="updateOpening">
@@ -68,7 +68,7 @@
         UPDATE resource_block
         SET start_at = #{startAt}, end_at = #{endAt}, reason = #{reason}
         WHERE id = #{id}
-          AND block_type = 'TEACHING'
+          AND block_type IN ('TEACHING','EXAM','ACTIVITY','OTHER')
     </update>
 
     <delete id="deleteOpening">
@@ -76,7 +76,7 @@
     </delete>
 
     <delete id="deleteTeachingBlock">
-        DELETE FROM resource_block WHERE id = #{id} AND block_type = 'TEACHING'
+        DELETE FROM resource_block WHERE id = #{id} AND block_type IN ('TEACHING','EXAM','ACTIVITY','OTHER')
     </delete>
 
     <select id="lockOverlappingOpening" resultType="long">
@@ -95,7 +95,7 @@
         SELECT id
         FROM resource_block
         WHERE resource_id = #{resourceId}
-          AND block_type = 'TEACHING'
+          AND block_type IN ('TEACHING','EXAM','ACTIVITY','OTHER','EXTERNAL','DISABLED')
           AND start_at &lt; #{end}
           AND end_at &gt; #{start}
         <if test="excludeId != null">

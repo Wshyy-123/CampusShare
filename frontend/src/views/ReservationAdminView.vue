@@ -136,7 +136,7 @@ function demoRows(): AdminReservation[] {
         ? space.kind : "LIBRARY";
       const filters = activeFilters.value;
       return spaceCategory === category.value &&
-        (!filters.location || space.location.includes(filters.location)) &&
+        (!filters.location || [space.location, space.code].some(value => value.toLowerCase().includes(filters.location.toLowerCase()))) &&
         (!filters.date || booking.date === filters.date) &&
         (!filters.status || booking.state === filters.status);
     })
@@ -261,10 +261,10 @@ onMounted(() => {
   <form class="panel reservation-search" @submit.prevent="applyFilters">
     <div class="form-columns">
       <label class="form-field"
-        >地点<input
+        >地点或编号标签<input
           v-model="location"
           class="input"
-          placeholder="输入地点"
+          placeholder="如图书馆、A-01"
       /></label>
       <label class="form-field"
         >日期<input v-model="date" class="input" type="date"

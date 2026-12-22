@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.transaction.annotation.Transactional;
 
 @WithMockUser(username = "student01")
 class ReservationQueryIntegrationTest extends IntegrationTestBase {
@@ -65,6 +66,43 @@ class ReservationQueryIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.data.size").value(1))
                 .andExpect(jsonPath("$.data.items.length()").value(1))
                 .andExpect(jsonPath("$.data.items[0].reservationId").value(Long.toString(ownCancelledId)));
+    }
+
+    @Test
+    @Transactional
+    void filtersOwnReservationsByCategoryAndStatusBeforePagination() throws Exception {
+        jdbcTemplate.update("""
+                INSERT INTO resource (id, name, location, resource_type, unit_label, enabled) VALUES
+                (901, '图书馆研讨间', '图书馆二楼', 'SEMINAR_2', '201', TRUE),
+                (902, '教学楼A101教室', '教学楼一层', 'CLASSROOM', 'A101', TRUE)
+                """);
+        LocalDateTime start = tomorrowAt(12, 0);
+        long seminar = insertReservation(1, 901, "query-own-seminar", start,
+                start.plusHours(1), "COMPLETED", null, start);
+        long classroom = insertReservation(1, 902, "query-own-classroom", start,
+                start.plusHours(1), "PENDING_APPROVAL", null, null);
+
+        mockMvc.perform(get("/api/v1/reservations/mine")
+                        .param("category", "LIBRARY").param("page", "2").param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(2))
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.items[0].reservationId").value(Long.toString(seminar)));
+        mockMvc.perform(get("/api/v1/reservations/mine")
+                        .param("category", "CLASSROOM").param("status", "PENDING_APPROVAL"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.items[0].reservationId").value(Long.toString(classroom)));
+        mockMvc.perform(get("/api/v1/reservations/mine")
+                        .param("category", "SPORTS").param("status", "CANCELLED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.items[0].reservationId").value(Long.toString(ownCancelledId)));
+        mockMvc.perform(get("/api/v1/reservations/mine")
+                        .param("category", "LIBRARY").param("status", "CANCELLED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(0))
+                .andExpect(jsonPath("$.data.items.length()").value(0));
     }
 
     @Test
@@ -124,6 +162,9 @@ class ReservationQueryIntegrationTest extends IntegrationTestBase {
 
     @Test
     void rejectsInvalidStatusAndPagination() throws Exception {
+        mockMvc.perform(get("/api/v1/reservations/mine").param("category", "OTHER"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_ARGUMENT"));
         mockMvc.perform(get("/api/v1/reservations/mine").param("status", "WAITING"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_ARGUMENT"));

@@ -73,7 +73,7 @@ public class ResourceService {
                 && r.getStartAt().isBefore(dayEnd) && r.getEndAt().isAfter(dayStart)).toList();
         LocalDateTime now = TimeFormats.now(clock);
         var available = resource.isEnabled() && (targetDate.equals(now.toLocalDate())
-                || (("LIBRARY_SEAT".equals(resource.getResourceType()) ||
+                || ((sports || "CLASSROOM".equals(resource.getResourceType()) || "LIBRARY_SEAT".equals(resource.getResourceType()) ||
                     org.campus.campussharebackend.reservation.service.LibrarySpaces.supports(resource.getResourceType())) && targetDate.equals(now.toLocalDate().plusDays(1))))
                 ? AvailabilityCalculator.free(openings, occupiedBlocks, occupiedReservations,
                         dayStart.isAfter(now) ? dayStart : now, dayEnd, buffer)

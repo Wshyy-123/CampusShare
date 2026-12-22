@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watchPostEffect } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
 import AppIcon from "./components/common/AppIcon.vue";
+import CampusTower from "./components/CampusTower.vue";
 import AdminReviewReminder from "./components/AdminReviewReminder.vue";
 import ThemeToggle from "./components/common/ThemeToggle.vue";
 import { useCampus, notify } from "./composables/useCampus";
@@ -85,6 +86,7 @@ async function signOut() {
           }}</span></RouterLink
         >
       </nav>
+      <CampusTower />
       <div class="sidebar-footer">
         <span class="small-brand" aria-hidden="true">C.</span>
         <span>校园公共场地预约平台</span>
@@ -135,6 +137,7 @@ async function signOut() {
       <main id="main-content" class="main-content">
         <div v-if="state.error" class="inline-note" role="alert">
           {{ state.error }}
+          <button v-if="!state.ready && !state.loading && !isDemo" class="button secondary" @click="initialize(true)">重新同步</button>
         </div>
         <RouterView :key="route.path" />
       </main>
@@ -167,7 +170,7 @@ async function signOut() {
         <p id="scope-intro" class="muted">
           {{ authState.user?.role === "RESOURCE_ADMIN"
             ? "管理员可维护场地和课表、查询预约。预约请使用学生或教师账号。"
-            : "图书馆可约今明两天，教室与体育场地仅限当天。" }}
+            : "图书馆、教室和体育场地均可预约今天或明天。" }}
         </p>
         <div class="scope-item">
           <AppIcon name="book" />

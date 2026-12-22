@@ -29,18 +29,20 @@ const {
   isDemo,
   slots: campusSlots,
   blocks,
+  seatClosingText,
   freeMinutes,
   reserve,
   isPeriodAvailable,
   loadAvailability,
 } = useCampus();
 const now = useCurrentTime();
+const tomorrow = computed(() => localDate(new Date(now.value + 86_400_000)));
 const today = computed(() => localDate(new Date(now.value)));
 
 function slots(resourceId: string, day: string) {
   return campusSlots(resourceId, day).map((slot) =>
     !isBookingDay(day, now.value)
-      ? { ...slot, available: false, reason: "仅限当天预约" }
+      ? { ...slot, available: false, reason: "仅可预约今天或明天" }
       : hasStarted(day, slot.start, now.value)
         ? { ...slot, available: false, reason: "已过期" }
         : slot,
@@ -285,7 +287,7 @@ function freeLabel(space: Space) {
           v-model="date"
           type="date"
           :min="today"
-          :max="today"
+          :max="tomorrow"
           aria-label="查看日期"
       /></label>
     </div>
@@ -515,7 +517,7 @@ function freeLabel(space: Space) {
       <template v-if="selectedSeatRange">
         <div class="inline-note seat-confirm">
           <strong>{{ selectedSpace.area || selectedSpace.location }} · {{ selectedSpace.code }}</strong>
-          <span>{{ selectedSeatRange.date }}　按日预约 · 开放至 {{ formatHour(selectedSpace.close) }}</span>
+          <span>{{ selectedSeatRange.date }}　按日预约 · {{ seatClosingText(selectedSpace.id, selectedSeatRange.date) }}</span>
         </div>
         <p>{{ selectedSeatRange.date===today ? "馆内自动签到，馆外请在 08:00 前或预约成功后 30 分钟内入馆，以较晚者为准。" : "明天 08:00 前刷卡入馆，今天的入馆记录不计入明天。" }}签到截止前未签到可取消，闭馆后不再保留。</p>
         <p v-if="!chosenSlotAvailable" class="error-message" role="alert">
@@ -525,7 +527,7 @@ function freeLabel(space: Space) {
       <template v-else>
         <section class="space-detail-section" aria-labelledby="space-detail-timeline">
           <div class="space-detail-row">
-            <h3 id="space-detail-timeline">今日时段</h3>
+            <h3 id="space-detail-timeline">{{ date === today ? "今日时段" : "明日时段" }}</h3>
             <time class="muted" :datetime="date">{{ date }}</time>
           </div>
           <BookingTimeline :date="date" :now="now" :available="timelineAvailability"
@@ -544,7 +546,7 @@ function freeLabel(space: Space) {
           <div class="space-detail-row">
             <h3 id="space-detail-quick">快捷预约 <small class="muted">1 小时</small></h3>
             <RouterLink v-if="!isDemo && !selectedSpace.disabled" class="button secondary"
-              :to="`/resources/${selectedSpace.id}/reserve`" @click="detailDialog?.close()">
+              :to="`/resources/${selectedSpace.id}/reserve?date=${date}`" @click="detailDialog?.close()">
               自选时段 <AppIcon name="arrow" :size="16" />
             </RouterLink>
           </div>
@@ -562,7 +564,7 @@ function freeLabel(space: Space) {
               <strong>{{ formatHour(slot.start) }}—{{ formatHour(slot.end) }}</strong>
             </button>
           </div>
-          <p v-else class="muted">今天暂无可约的整点时段。</p>
+          <p v-else class="muted">所选日期暂无可约的整点时段。</p>
         </section>
       </template>
       <div v-if="!isAdmin" class="modal-actions">

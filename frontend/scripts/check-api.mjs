@@ -199,11 +199,12 @@ try {
           deferredMine = resolve;
         });
       }
-      const selected = rows.filter(
-        (r) =>
-          !parsed.searchParams.get("status") ||
-          r.status === parsed.searchParams.get("status"),
-      );
+      const status = parsed.searchParams.get("status");
+      const category = parsed.searchParams.get("category");
+      const categoryByType = { LIBRARY_SEAT: "LIBRARY", BADMINTON: "SPORTS", CLASSROOM: "CLASSROOM" };
+      const selected = rows.filter((r) =>
+        (!status || r.status === status) &&
+        (!category || categoryByType[r.resourceType] === category));
       const page = Number(parsed.searchParams.get("page") || 1),
         size = Number(parsed.searchParams.get("size") || 10);
       return success({
@@ -286,6 +287,8 @@ try {
   );
   assert.equal(campus.state.bookings[0].id, "9007199254741990");
   await campus.loadAvailability(largeId, localDate());
+  assert.equal(campus.seatClosingText(largeId, localDate()), "开放至 22:00");
+  assert.equal(campus.seatClosingText(largeId, dateAfter(2)), "暂无开放时间");
   assert.equal(
     campus.slots(largeId, localDate()).find((s) => s.start === 10).available,
     false,
@@ -316,11 +319,12 @@ try {
   );
   await campus.loadAvailability(largeId, dateAfter(1));
   assert.ok(
-    campus.slots(largeId, dateAfter(1)).every((slot) => !slot.available),
-    "future day unavailable even with stale/mock free intervals",
+    campus.slots(largeId, dateAfter(1)).some((slot) => slot.available),
+    "tomorrow offers free intervals",
   );
+  await campus.loadAvailability(largeId, dateAfter(2));
   assert.equal(
-    await campus.reserve(largeId, dateAfter(1), 12),
+    await campus.reserve(largeId, dateAfter(2), 12),
     false,
     "future day cannot post",
   );
@@ -347,6 +351,12 @@ try {
   await campus.loadBookings("COMPLETED", 1, 10);
   assert.equal(campus.state.bookingTotal, 0);
   assert.deepEqual(campus.state.bookings, []);
+  await campus.loadBookings("RESERVED", 2, 1, "SPORTS");
+  assert.equal(campus.state.bookingTotal, 3);
+  assert.equal(campus.state.bookingPage, 2);
+  assert.equal(campus.state.bookings.length, 1);
+  await campus.loadBookings("RESERVED", 1, 1, "CLASSROOM");
+  assert.equal(campus.state.bookingTotal, 0);
   await campus.loadBookings(undefined, 1, 10);
   assert.equal(campus.state.bookingTotal, 3);
   assert.equal(campus.state.scheduleWritable, true);

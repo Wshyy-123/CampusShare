@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 import { createSSRApp, h } from "vue";
 import { renderToString } from "@vue/server-renderer";
+import { createMemoryHistory, createRouter } from "vue-router";
 
 const server = await createServer({
   // Keep SSR checks from invalidating the running development server cache.
@@ -25,7 +26,8 @@ try {
   assert.ok(validBookingRange(day, 9.5, 12.5));
   assert.ok(!validBookingRange(day, 7, 9));
   assert.ok(!validBookingRange(day, 10, 9));
-  assert.ok(!validBookingRange(dateAfter(1), 9, 10));
+  assert.ok(validBookingRange(dateAfter(1), 9, 10));
+  assert.ok(!validBookingRange(dateAfter(2), 9, 10));
 
   const { timelineSegments, pickTimelineRange } = await server.ssrLoadModule("/src/utils/bookingTimeline.ts");
   const available = [{ start: 8, end: 12 }, { start: 13, end: 18 }];
@@ -58,6 +60,38 @@ try {
   assert.match(timelineHtml, /aria-label="18:00–24:00 未开放"/);
   assert.doesNotMatch(timelineHtml, /<button[^>]*aria-label="[^"]*(已过时|已占用|未开放)/);
   assert.doesNotMatch(timelineHtml, /不可预约/);
+
+  // Render the real form before the user has entered the classroom reason.
+  const { default: form } = await server.ssrLoadModule("/src/views/ReservationCreateView.vue");
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/:id", component: form }] });
+  await router.push("/501");
+  async function renderSelection(reason, end = 15.75) {
+    const app = createSSRApp({
+      ...form,
+      setup(props, ctx) {
+        const state = form.setup(props, ctx);
+        state.availability.value = {
+          resource: { resourceId: "501", resourceType: "CLASSROOM", enabled: true, name: "A101" },
+          availablePeriods: [{ startTime: iso("11:40"), endTime: iso("16:00") }],
+          reservations: [], blocks: [], openings: [],
+        };
+        state.loading.value = false;
+        state.selectRange({ start: 14.75, end });
+        state.applicationReason.value = reason;
+        return state;
+      },
+    });
+    return renderToString(app.use(router));
+  }
+  for (const reason of ["", "课程研讨", "测".repeat(101)]) {
+    const html = await renderSelection(reason);
+    assert.match(html, /本次选择 14:45–15:45/);
+    assert.match(html, /booking-segment selection/);
+    const submit = html.match(/<button[^>]*type="submit"[^>]*>/)?.[0];
+    assert.ok(submit);
+    assert.equal(submit.includes("disabled"), reason !== "课程研讨");
+  }
+  assert.doesNotMatch(await renderSelection("课程研讨", 16.5), /booking-segment selection/);
 
   const { createApiCampusService } = await server.ssrLoadModule("/src/api/campusApi.ts");
   const id = "9007199254740993";

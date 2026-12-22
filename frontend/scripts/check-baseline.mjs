@@ -71,11 +71,11 @@ try {
   );
   const tomorrow = localDate(new Date(Date.now() + 86400000));
   assert.ok(
-    demo.slots("1", tomorrow).every((slot) => !slot.available),
-    "tomorrow is not bookable",
+    demo.slots("1", tomorrow).some((slot) => slot.available),
+    "tomorrow is bookable",
   );
   assert.equal(
-    await demo.reserve("1", tomorrow, 12),
+    await demo.reserve("1", localDate(new Date(Date.now() + 2 * 86400000)), 12),
     false,
     "future-day booking rejected in demo",
   );
@@ -259,7 +259,7 @@ try {
     "/admin/overview": ["管理首页", "待办审核", "教室预约审批", "职达空间审核", "信用申诉审核", "近期预约"],
     "/home": ["今天的安排", "预约场地", "图书馆座位"],
     "/resources": ["选择空间", "图书馆", "座位预约", "多元空间预约", "教室", "体育场所", "图书馆座位图"],
-    "/bookings": ["本地演示预约", "12:00"],
+    "/bookings": ["预约场地分类", "图书馆", "教室", "体育场所", "本地演示预约", "09:00"],
     "/admin/resources": ["资源管理", "新增资源", "资源列表", "时段安排"],
     "/admin/reservations": ["预约总览", "场地分类", "教室", "体育场所", "职达空间审核", "申诉审核"],
     "/admin/place-codes": ["地点码打印", "选择资源", "地点码分类", "体育场", "静音舱"],
@@ -282,6 +282,7 @@ try {
     if (page.to === "/resources") assert.doesNotMatch(html, /全部空间|图书馆选座|查看座位图|discovery-hero|reservation-preview|bottom-tip|EXPLORE \/ 选择空间/);
     if (page.to === "/bookings") {
       assert.match(html, /预约记录/);
+      assert.doesNotMatch(html, /待审批|12:00—13:00/);
       assert.doesNotMatch(html, /MY SCHEDULE|安排好每一段校园时间|查看使用安排|去发现空间</);
     }
     if (page.to === "/profile") assert.doesNotMatch(html, /换设备登录也能查看/);

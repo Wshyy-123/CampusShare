@@ -51,16 +51,26 @@ class BookingTimeAndDiscussionIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.availablePeriods.length()").value(0));
         mockMvc.perform(get("/api/v1/resources/401/availability").param("date", now.toLocalDate().plusDays(1).toString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.openings.length()").value(1))
-                .andExpect(jsonPath("$.data.availablePeriods.length()").value(0));
+                .andExpect(jsonPath("$.data.availablePeriods.length()").value("DISCUSSION_ROOM".equals(type) ? 0 : 1));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"CLASSROOM", "BADMINTON", "TABLE_TENNIS", "TENNIS", "DISCUSSION_ROOM"})
-    void hourlyResourcesCannotBeBookedForAnotherDay(String type) throws Exception {
+    void hourlyResourcesRespectTheirBookingWindow(String type) throws Exception {
         jdbcTemplate.update("UPDATE resource SET resource_type=? WHERE id=401",type);
-        for(int days:new int[]{1,2}) create(now.plusDays(days),now.plusDays(days).plusHours(1),"future-"+type+days)
+        var start = now.plusDays(1);
+        var tomorrow = create(start, start.plusHours(1), "tomorrow-" + type);
+        if ("DISCUSSION_ROOM".equals(type)) {
+            tomorrow.andExpect(status().isBadRequest());
+        } else {
+            tomorrow.andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.status").value("CLASSROOM".equals(type) ? "PENDING_APPROVAL" : "RESERVED"));
+        }
+        var midnight = start.toLocalDate().plusDays(1).atStartOfDay();
+        create(midnight.minusMinutes(30), midnight.plusMinutes(15), "cross-" + type)
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("SAME_DAY_ONLY"));
-        assertThat(count("SELECT COUNT(*) FROM reservation")).isZero();
+        create(start.plusDays(1),start.plusDays(1).plusHours(1),"later-"+type)
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("SAME_DAY_ONLY"));
     }
 
     @Test void tomorrowSeatUsesMorningDeadlineAndCannotEnterToday() throws Exception {

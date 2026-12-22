@@ -8,12 +8,20 @@ import SpaceScene from "../components/visual/SpaceScene.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import { useCurrentTime } from "../composables/useCurrentTime";
 import { checkInDeadline } from "../utils/attendancePresentation";
+import type { ReservationCategory } from "../types/api";
 
 const { state, isDemo, loadBookings } = useCampus();
 const now = useCurrentTime();
+const categories = [
+  { value: "LIBRARY", label: "图书馆", icon: "book" },
+  { value: "CLASSROOM", label: "教室", icon: "classroom" },
+  { value: "SPORTS", label: "体育场所", icon: "sport" },
+] as const;
+const category = ref<ReservationCategory>("LIBRARY");
 const filter = ref("ALL");
 const page = ref(1);
-const loading = ref(false);
+const pageSize = 10;
+const loading = ref(!isDemo);
 const loadError = ref("");
 
 const filters = [
@@ -24,20 +32,28 @@ const filters = [
   { value: "COMPLETED", label: "已完成" },
   { value: "CANCELLED", label: "已取消" },
 ];
+const visibleFilters = computed(() => filters.filter(
+  (item) => item.value !== "PENDING_APPROVAL" || category.value === "CLASSROOM",
+));
 
 const records = computed(() => {
-  const filtered = state.bookings.filter((b) => filter.value === "ALL" || b.state === filter.value);
+  const withSpaces = state.bookings.map((booking) => ({
+    ...booking,
+    space: state.resources.find((space) => space.id === booking.resourceId),
+  }));
   if (isDemo) {
+    const filtered = withSpaces.filter((booking) => {
+      const kind = booking.space?.kind;
+      const group = kind === "LIBRARY_SEAT" || kind === "DISCUSSION_ROOM" ? "LIBRARY" : kind;
+      return group === category.value && (filter.value === "ALL" || booking.state === filter.value);
+    });
     const terminal = (status: string) => Number(status === "COMPLETED" || status === "CANCELLED");
-    filtered.sort((a, b) => terminal(a.state) - terminal(b.state) ||
+    return filtered.sort((a, b) => terminal(a.state) - terminal(b.state) ||
       Date.parse(b.createdAt ?? `${b.date}T00:00:00+08:00`) -
       Date.parse(a.createdAt ?? `${a.date}T00:00:00+08:00`) ||
       b.id.localeCompare(a.id, undefined, { numeric: true }));
   }
-  return filtered.map((b) => ({
-      ...b,
-      space: state.resources.find((s) => s.id === b.resourceId),
-    }));
+  return withSpaces;
 });
 
 let sequence = 0;
@@ -49,16 +65,28 @@ async function refresh() {
   const ok = await loadBookings(
     filter.value === "ALL" ? undefined : filter.value,
     page.value,
-    10,
+    pageSize,
+    category.value,
   );
   if (version !== sequence) return;
   if (!ok) loadError.value = "预约列表加载失败，请重试。";
+  if (ok && page.value > 1 && (page.value - 1) * pageSize >= state.bookingTotal) {
+    page.value = Math.max(1, Math.ceil(state.bookingTotal / pageSize));
+    return;
+  }
   loading.value = false;
 }
 
 function selectFilter(value: string) {
+  if (value === filter.value) return;
   filter.value = value;
   page.value = 1;
+}
+function selectCategory(value: ReservationCategory) {
+  if (value === category.value) return;
+  category.value = value;
+  page.value = 1;
+  if (value !== "CLASSROOM" && filter.value === "PENDING_APPROVAL") filter.value = "ALL";
 }
 
 // 新增：判断当前时间是否已经过了截止时间
@@ -70,7 +98,7 @@ function bookingDeadline(record: (typeof records.value)[number]) {
   return checkInDeadline({ ...record, status: record.state, resourceType: record.space?.resourceType ?? record.space?.kind });
 }
 
-watch([filter, page], refresh);
+watch([category, filter, page], refresh);
 onMounted(refresh);
 </script>
 
@@ -78,7 +106,7 @@ onMounted(refresh);
   <div class="section-heading">
     <h1 class="bookings-title">
       预约记录
-      <span class="count-pill"
+      <span v-if="!loading && !loadError" class="count-pill"
         >{{ isDemo ? records.length : state.bookingTotal }} 条记录</span
       >
     </h1>
@@ -87,12 +115,24 @@ onMounted(refresh);
     </button>
   </div>
 
-  <RouterLink v-if="!isDemo" class="text-link" to="/resources?kind=DISCUSSION_ROOM">
+  <div class="category-tabs booking-categories" role="group" aria-label="预约场地分类">
+    <button
+      v-for="item in categories"
+      :key="item.value"
+      type="button"
+      :class="{ active: category === item.value }"
+      :aria-pressed="category === item.value"
+      @click="selectCategory(item.value)"
+    >
+      <AppIcon :name="item.icon" :size="16" />{{ item.label }}
+    </button>
+  </div>
+  <RouterLink v-if="!isDemo && category === 'LIBRARY'" class="text-link" to="/resources?kind=DISCUSSION_ROOM">
     多元空间申请与受邀签到 <AppIcon name="chevron" :size="15" />
   </RouterLink>
   <div class="simple-tabs" aria-label="预约状态筛选">
     <button
-      v-for="item in filters"
+      v-for="item in visibleFilters"
       :key="item.value"
       :class="{ active: filter === item.value }"
       :aria-pressed="filter === item.value"
@@ -198,28 +238,28 @@ onMounted(refresh);
   </div>
   <div v-if="!loading && !loadError && !records.length" class="empty-state">
     <AppIcon name="calendar" :size="32" />
-    <h3>还没有此状态的预约</h3>
+    <h3>当前筛选下没有预约记录</h3>
     <p>
       {{
         isDemo
           ? "去发现空间，添加一条演示预约。"
-          : "换个状态查看，或去发现空间创建预约。"
+          : "选择其他场地类型或状态查看。"
       }}
     </p>
     <RouterLink class="button primary" to="/resources">浏览资源</RouterLink>
   </div>
   <div
-    v-if="!isDemo && !loading && !loadError && state.bookingTotal > 10"
+    v-if="!isDemo && !loading && !loadError && state.bookingTotal > pageSize"
     class="pagination"
   >
     <button class="button secondary" :disabled="page <= 1" @click="page--">
       上一页</button
     ><span
       >第 {{ state.bookingPage }} /
-      {{ Math.ceil(state.bookingTotal / 10) }} 页</span
+      {{ Math.ceil(state.bookingTotal / pageSize) }} 页</span
     ><button
       class="button secondary"
-      :disabled="page * 10 >= state.bookingTotal"
+      :disabled="page * pageSize >= state.bookingTotal"
       @click="page++"
     >
       下一页
@@ -238,3 +278,9 @@ onMounted(refresh);
     </p>
   </div>
 </template>
+
+<style scoped>
+.booking-categories {
+  margin-bottom: 16px;
+}
+</style>

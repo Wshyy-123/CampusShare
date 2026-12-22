@@ -8,7 +8,7 @@ import { useCurrentTime } from "../composables/useCurrentTime";
 import { authState } from "../stores/auth";
 import { request } from "../api/http";
 import { slotStart } from "../utils/bookingTime";
-import { formatHour, localDate, formatDateTime } from "../utils/presentation";
+import { localDate, formatDateTime } from "../utils/presentation";
 import { readingScene, sceneUrl } from "../utils/spacePhotos";
 import type { Space } from "../types/campus";
 
@@ -24,7 +24,7 @@ const emit = defineEmits<{
   clearSearch: [];
 }>();
 const onlyAvailable = defineModel<boolean>("onlyAvailable", { required: true });
-const { state, loadAvailability, blocks, isPeriodAvailable, recentSeatIds, isDemo } = useCampus();
+const { state, seatClosingText, loadAvailability, blocks, isPeriodAvailable, recentSeatIds, isDemo } = useCampus();
 const now = useCurrentTime();
 const today = computed(() => localDate(new Date(now.value)));
 const tomorrow = computed(() => localDate(new Date(now.value + 86400000)));
@@ -328,7 +328,7 @@ function floorLabel(value?: number) {
         <div class="pick-bar" aria-live="polite">
           <div class="pick-summary">
             <strong>{{ selected ? seatLabel(selected) + ' · ' + active.title : '请在图中选择座位' }}</strong>
-            <p v-if="selected">{{ date }} · 开放至 {{ formatHour(selected.close) }} · {{ statuses.get(selected.id) }}</p>
+            <p v-if="selected">{{ date }} · {{ seatClosingText(selected.id, date) }} · {{ statuses.get(selected.id) }}</p>
             <p v-else>{{ admin ? '管理员可查看座位状态' : '请选择预约日期和座位' }}</p>
           </div>
           <button v-if="selected && !admin" type="button" class="button secondary save-seat"

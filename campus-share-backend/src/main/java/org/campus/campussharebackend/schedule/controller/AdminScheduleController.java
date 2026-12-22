@@ -54,6 +54,13 @@ public class AdminScheduleController {
         return ResponseEntity.status(201).body(ApiResponse.ok("教学占用已保存", schedule));
     }
 
+    @PostMapping("/resources/{resourceId}/occupancies")
+    public ResponseEntity<ApiResponse<ScheduleVO>> createOccupancy(
+            @PathVariable String resourceId, @Valid @RequestBody ScheduleUpdateRequest request) {
+        var schedule = scheduleService.createOccupancy(resourceId, request);
+        return ResponseEntity.status(201).body(ApiResponse.ok("占用安排已保存", schedule));
+    }
+
     @PutMapping("/schedules/{scheduleId}")
     public ApiResponse<ScheduleVO> update(
             @PathVariable String scheduleId,

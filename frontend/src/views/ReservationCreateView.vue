@@ -5,11 +5,12 @@ import { errorMessage, HttpError } from "../api/http";
 import { reservationsApi } from "../api/reservations";
 import { resourcesApi } from "../api/resources";
 import type { Availability, Reservation } from "../types/api";
+import { blockLabel } from "../utils/scheduleLabels";
 import BookingTimeline from "../components/BookingTimeline.vue";
 import AppIcon from "../components/common/AppIcon.vue";
 import type { TimelineRange } from "../utils/bookingTimeline";
 import { timeToHour } from "../utils/bookingRange";
-import { slotStart } from "../utils/bookingTime";
+import { isBookingDay, slotStart } from "../utils/bookingTime";
 import StatusBadge from "../components/StatusBadge.vue";
 import { localDate, formatDateTime, formatHour } from "../utils/presentation";
 import { useCurrentTime } from "../composables/useCurrentTime";
@@ -27,7 +28,7 @@ const resourceId = String(route.params.id);
 const availability = ref<Availability | null>(null);
 const loading = ref(true);
 const loadError = ref("");
-const date = ref(localDate());
+const date = ref(typeof route.query.date === "string" && isBookingDay(route.query.date) ? route.query.date : localDate());
 const startTime = ref("");
 const endTime = ref("");
 const applicationReason = ref("");
@@ -41,6 +42,7 @@ watch(created, (booking) => {
   if (!booking && dialog?.open) dialog.close();
 }, { flush: "post" });
 const now = useCurrentTime();
+const tomorrow = computed(() => localDate(new Date(now.value + 86_400_000)));
 const today = computed(() => localDate(new Date(now.value)));
 watch(today, (value) => {
   date.value = value;
@@ -86,12 +88,12 @@ const timelineBlocks = computed(() => [
   })),
 ]);
 
-const localIssue = computed(() => {
+const timeIssue = computed(() => {
   if (!availability.value) return "";
   if (!startTime.value && !endTime.value) return "";
   if (!date.value || !startTime.value || !endTime.value)
     return "请选择日期和完整的起止时间";
-  if (date.value !== today.value) return "当前仅支持当天预约，请选择今天";
+  if (!isBookingDay(date.value, now.value)) return "请选择今天或明天";
   if (!availability.value.resource.enabled) return "资源已停用";
   if (Date.parse(selectedStart.value) < now.value)
     return "不能预约已经开始的时段";
@@ -126,7 +128,12 @@ const localIssue = computed(() => {
     )
   )
     return "所选时段当前不可约，请换一个时间";
-  if (availability.value.resource.resourceType === "CLASSROOM") {
+  return "";
+});
+
+const localIssue = computed(() => {
+  if (timeIssue.value || !formRange.value) return timeIssue.value;
+  if (resource.value?.resourceType === "CLASSROOM") {
     const reasonLength = Array.from(applicationReason.value.trim()).length;
     if (!reasonLength) return "教室预约需要填写申请理由";
     if (reasonLength > 100) return "申请理由最多 100 字";
@@ -135,7 +142,7 @@ const localIssue = computed(() => {
 });
 
 const highlightedRange = computed(() =>
-  availability.value && !localIssue.value ? formRange.value : null,
+  availability.value && !timeIssue.value ? formRange.value : null,
 );
 
 function selectRange(range: TimelineRange) {
@@ -195,8 +202,8 @@ async function submit() {
     submitError.value = "请先加载可用时段";
     return;
   }
-  if (date.value !== localDate()) {
-    submitError.value = "当前仅支持当天预约，请选择今天";
+  if (!isBookingDay(date.value)) {
+    submitError.value = "请选择今天或明天";
     return;
   }
   if (Date.parse(selectedStart.value) < Date.now()) {
@@ -263,14 +270,6 @@ function typeLabel(type: string): string {
     CLASSROOM: "教室",
   };
   return labels[type] ?? type;
-}
-
-function blockLabel(type: string): string {
-  if (type === "TEACHING") return "教学占用";
-  if (type === "EXTERNAL" || type === "SPORTS" || type === "SPORTS_OCCUPANCY")
-    return "外部占用";
-  if (type === "DISABLED") return "资源停用";
-  return type;
 }
 
 onMounted(() => {
@@ -346,7 +345,7 @@ onMounted(() => {
           class="input"
           type="date"
           :min="today"
-          :max="today"
+          :max="tomorrow"
           @change="onDateChange" /></label
       ><button
         class="button secondary"
@@ -407,7 +406,7 @@ onMounted(() => {
           <button
             class="btn btn-primary"
             type="submit"
-            :disabled="submitting || !highlightedRange || !resource.enabled"
+            :disabled="submitting || !highlightedRange || !!localIssue || !resource.enabled"
           >
             {{ submitting ? "提交中…" : "提交预约" }}
           </button>
@@ -440,7 +439,7 @@ onMounted(() => {
             <li v-if="resource.resourceType === 'CLASSROOM'">教室预约通过管理员审批后方可签到。</li>
             <li v-if="isSports">每次最多 90 分钟，与同场地占用时段至少间隔 10 分钟。</li>
             <li>
-              教室和体育场地仅限当天预约，开始前可取消。
+              教室和体育场地可预约今天或明天，开始前可取消。
             </li>
             <li>
               教室和体育场地开始后 15

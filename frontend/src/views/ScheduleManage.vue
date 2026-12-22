@@ -10,6 +10,7 @@ import { useCampus } from "../composables/useCampus";
 import { authState } from "../stores/auth";
 import { exportsApi } from "../api/exports";
 import { errorMessage } from "../api/http";
+import { typeLabels } from "../utils/scheduleLabels";
 import type { Schedule, ScheduleType } from "../types/api";
 const {
   state,
@@ -104,11 +105,14 @@ const formStart = ref("09:00");
 const formEnd = ref("10:00");
 const formNote = ref("");
 
-const typeLabels: Record<ScheduleType, string> = {
-  OPEN: "开放时间",
-  TEACHING: "教学占用",
-  EXTERNAL: "外部占用",
-  DISABLED: "停用维护",
+const typeFilter = ref<ScheduleType | "">("");
+const editableTypes = ["OPEN", "TEACHING", "EXAM", "ACTIVITY", "OTHER"] as const;
+const placeholders: Record<string, string> = {
+  OPEN: "例如：节假日调整、临时开放",
+  TEACHING: "例如：软件工程课程、体育教学",
+  EXAM: "例如：计算机网络期末考试",
+  ACTIVITY: "例如：社团展演、羽毛球比赛",
+  OTHER: "例如：设备调试、会议布置",
 };
 
 const canWrite = computed(
@@ -117,6 +121,7 @@ const canWrite = computed(
 
 const records = computed(() =>
   state.schedules.filter((item) => {
+    if (typeFilter.value && item.type !== typeFilter.value) return false;
     const dayStart = Date.parse(`${date.value}T00:00:00+08:00`);
     if (
       Date.parse(item.startTime) >= dayStart + 86400000 ||
@@ -153,7 +158,7 @@ watch([date, resourceFilter], refresh);
 function openCreate() {
   editingId.value = null;
   formResource.value = resourceFilter.value || formResources.value[0]?.id || "";
-  formType.value = "TEACHING";
+  formType.value = typeFilter.value && !["EXTERNAL","DISABLED"].includes(typeFilter.value) ? typeFilter.value : "TEACHING";
   formDate.value = date.value;
   formEndDate.value = date.value;
   formStart.value = "09:00";
@@ -221,6 +226,7 @@ async function submit() {
           note: formNote.value,
         });
     if (ok) {
+      if (typeFilter.value && typeFilter.value !== formType.value) typeFilter.value = "";
       closeDialog();
       await refresh();
     } else {
@@ -281,6 +287,10 @@ const importDialog = ref<InstanceType<typeof ScheduleImportDialog> | null>(null)
     条受影响预约；取消原因及历史已保留。
   </p>
   <div class="admin-toolbar panel">
+    <label>时段类型<select class="input" v-model="typeFilter">
+      <option value="">全部类型</option>
+      <option v-for="(label, key) in typeLabels" :key="key" :value="key">{{ label }}</option>
+    </select></label>
     <label>查看日期<input v-model="date" class="input" type="date" /></label>
     <label
       >预约资源<select v-model="resourceFilter" class="input">
@@ -307,12 +317,6 @@ const importDialog = ref<InstanceType<typeof ScheduleImportDialog> | null>(null)
     <span v-if="exportError" class="error-message" role="alert">{{
       exportError
     }}</span>
-    <div class="admin-tip">
-      <AppIcon
-        name="info"
-        :size="17"
-      />开放时间与教学占用会与系统预约联合判断可约时段。
-    </div>
   </div>
   <div v-if="loading" class="panel empty-state" role="status">正在读取时段安排…</div>
   <div v-else-if="loadError" class="panel empty-state" role="alert">
@@ -320,7 +324,7 @@ const importDialog = ref<InstanceType<typeof ScheduleImportDialog> | null>(null)
     <button class="button secondary" @click="refresh">重新加载</button>
   </div>
   <p v-else-if="!records.length" class="panel empty-state">
-    所选日期与资源没有时段安排。可由资源管理员新增开放时间或教学占用。
+    当前筛选条件下没有时段安排。
   </p>
   <div v-else class="table-wrap panel" role="region" aria-label="时段安排列表" tabindex="0">
     <table class="schedule-table">
@@ -358,14 +362,14 @@ const importDialog = ref<InstanceType<typeof ScheduleImportDialog> | null>(null)
               >只读记录</span
             >
             <button
-              v-if="record.type === 'OPEN' || record.type === 'TEACHING'"
+              v-if="record.type !== 'DISABLED' && record.type !== 'EXTERNAL'"
               class="button secondary"
               @click="openEdit(record)"
             >
               编辑
             </button>
             <button
-              v-if="record.type === 'OPEN' || record.type === 'TEACHING'"
+              v-if="record.type !== 'DISABLED' && record.type !== 'EXTERNAL'"
               class="button danger"
               @click="remove(record)"
             >
@@ -380,17 +384,17 @@ const importDialog = ref<InstanceType<typeof ScheduleImportDialog> | null>(null)
     <div>
       <AppIcon name="classroom" :size="23" />
       <h3>教学优先</h3>
-      <p>教务教学占用与系统预约共同决定教室可约时间。</p>
+      <p>课表导入仅替换教学安排，保留考试、活动和其他占用。</p>
     </div>
     <div>
       <AppIcon name="sport" :size="23" />
       <h3>场馆统筹</h3>
-      <p>体育场馆教学占用时段应在可约时段中排除。</p>
+      <p>体育课选教学占用，比赛和训练可选活动占用。</p>
     </div>
     <div>
       <AppIcon name="shield" :size="23" />
       <h3>冲突校验</h3>
-      <p>同一资源同类时段重叠时，后端拒绝保存。</p>
+      <p>占用不能与有效预约或其他占用重叠。</p>
     </div>
   </section>
   <ResourceDisableDialog ref="disableDialog" @disabled="onDisabled" />
@@ -412,12 +416,8 @@ const importDialog = ref<InstanceType<typeof ScheduleImportDialog> | null>(null)
           <AppIcon name="close" />
         </button>
       </div>
-      <p class="muted form-description">
-        {{
-          isDemo
-            ? "仅更新本次页面内的演示数据，刷新后重置。"
-            : "保存后由后端校验权限、资源与时段冲突。"
-        }}
+      <p v-if="isDemo" class="muted form-description">
+        仅更新本次页面内的演示数据，刷新后重置。
       </p>
       <label class="form-field"
         >预约资源
@@ -440,8 +440,7 @@ const importDialog = ref<InstanceType<typeof ScheduleImportDialog> | null>(null)
             class="input"
             :disabled="!!editingId"
           >
-            <option value="OPEN">开放时间</option>
-            <option value="TEACHING">教学占用</option>
+            <option v-for="key in editableTypes" :key="key" :value="key">{{ typeLabels[key] }}</option>
           </select></label
         >
       </div>
@@ -464,16 +463,12 @@ const importDialog = ref<InstanceType<typeof ScheduleImportDialog> | null>(null)
         /></label>
       </div>
       <label class="form-field"
-        >{{ formType === "TEACHING" ? "课程/占用说明" : "备注"
+        >{{ formType === "OPEN" ? "备注" : "占用说明"
         }}<input
           v-model="formNote"
           class="input"
           maxlength="200"
-          :placeholder="
-            formType === 'TEACHING'
-              ? '例如：软件工程课程、体育教学'
-              : '例如：节假日调整、临时开放'
-          "
+          :placeholder="placeholders[formType]"
       /></label>
       <p v-if="error" class="error-message" role="alert">{{ error }}</p>
       <div class="modal-actions">
@@ -494,6 +489,12 @@ const importDialog = ref<InstanceType<typeof ScheduleImportDialog> | null>(null)
 </template>
 
 <style scoped>
+#schedule-form-title {
+  margin-top: 15px;
+  font-size: clamp(26px, 3vw, 30px);
+  line-height: 1.25;
+}
+
 .disable-result {
   padding: 14px 18px;
   line-height: 1.7;

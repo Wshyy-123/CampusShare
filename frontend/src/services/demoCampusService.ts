@@ -279,7 +279,7 @@ export function createDemoCampusService(
           !space.disabled &&
           !block,
         reason: !isBookingDay(date)
-          ? "仅限当天预约"
+          ? "仅可预约今天或明天"
           : hasStarted(date, start)
             ? "已过期"
             : space.disabled
@@ -320,7 +320,7 @@ export function createDemoCampusService(
     }
     const seat = state.resources.find(s=>s.id===resourceId && s.kind==="LIBRARY_SEAT" && start===0 && end===24);
     if (!seat && !isBookingDay(date)) {
-      notify("当前仅支持当天预约，请选择今天。");
+      notify("请选择今天或明天。");
       return false;
     }
     if (!isPeriodAvailable(resourceId, date, start, end)) {
@@ -506,6 +506,7 @@ export function createDemoCampusService(
     blocks,
     slots,
     reserve,
+    closingHour: id => state.resources.find(space => space.id === id)?.close,
     isPeriodAvailable,
     loadManagedResources,
     saveResource,

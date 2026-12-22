@@ -85,15 +85,33 @@ public class ScheduleService {
     @Transactional
     public ScheduleVO createTeachingBlockInternal(long resourceId, LocalDateTime start, LocalDateTime end,
                                                   String reason) {
+        return insertBlock(resourceId, start, end, "TEACHING", reason);
+    }
+
+    private static final java.util.Map<String,String> OCCUPANCIES = java.util.Map.of(
+            "EXAM", "考试占用", "ACTIVITY", "活动占用", "OTHER", "其他占用");
+
+    @Transactional
+    public ScheduleVO createOccupancy(String resourceId, ScheduleUpdateRequest request) {
+        requireAdmin();
+        if (!OCCUPANCIES.containsKey(request.type())) throw invalid("请选择考试、活动或其他占用");
+        var result = insertBlock(parseId(resourceId), TimeFormats.toLocal(request.startTime()),
+                TimeFormats.toLocal(request.endTime()), request.type(), request.note());
+        audit("CREATE", null, result);
+        return result;
+    }
+
+    private ScheduleVO insertBlock(long resourceId, LocalDateTime start, LocalDateTime end,
+                                   String type, String reason) {
         validateRange(start, end);
         var resource = lockResource(resourceId);
         teachingConflict(resourceId, start, end, null);
         var record = new BlockRecord();
-        record.setResourceId(resourceId); record.setBlockType("TEACHING");
+        record.setResourceId(resourceId); record.setBlockType(type);
         record.setStartAt(start); record.setEndAt(end);
-        record.setReason(note(reason) == null ? "教学占用" : note(reason));
+        record.setReason(note(reason) == null ? OCCUPANCIES.getOrDefault(type, "教学占用") : note(reason));
         schedules.insertTeachingBlock(record);
-        return ScheduleVO.of(record.getId(), resourceId, resource.getName(), "TEACHING", start, end, record.getReason());
+        return ScheduleVO.of(record.getId(), resourceId, resource.getName(), type, start, end, record.getReason());
     }
 
     @Transactional
@@ -120,9 +138,9 @@ public class ScheduleService {
         if (hint == null) throw missing();
         var resource = lockResource(hint.getResourceId());
         var block = schedules.lockTeachingBlock(id);
-        if (block == null) throw missing();
+        if (block == null || !type.equals(block.getBlockType())) throw missing();
         teachingConflict(resource.getId(), start, end, id);
-        String reason = note(request.note()) == null ? "教学占用" : note(request.note());
+        String reason = note(request.note()) == null ? OCCUPANCIES.getOrDefault(type, "教学占用") : note(request.note());
         schedules.updateTeachingBlock(id, start, end, reason);
         var result = ScheduleVO.of(id, resource.getId(), resource.getName(), type, start, end, reason);
         audit("UPDATE", ScheduleVO.of(id, resource.getId(), resource.getName(), type, block.getStartAt(), block.getEndAt(), block.getReason()), result);
@@ -147,7 +165,7 @@ public class ScheduleService {
             if (hint == null) throw missing();
             var resource = lockResource(hint.getResourceId());
             var block = schedules.lockTeachingBlock(id);
-            if (block == null) throw missing();
+            if (block == null || !type.equals(block.getBlockType())) throw missing();
             audit("DELETE", ScheduleVO.of(id, resource.getId(), resource.getName(), type, block.getStartAt(), block.getEndAt(), block.getReason()), null);
             schedules.deleteTeachingBlock(id);
         }
@@ -170,8 +188,8 @@ public class ScheduleService {
     }
     private void teachingConflict(long id, LocalDateTime start, LocalDateTime end, Long exclude) {
         // 维护课表不能静默侵占已接受的预约；需要取消时使用有历史记录的停用流程。
-        if (!lifecycle.lockAffected(id, start, end).isEmpty()) throw conflict("该教学时段与有效预约冲突，请先处理受影响预约");
-        if (!schedules.lockOverlappingTeaching(id, start, end, exclude).isEmpty()) throw conflict("该时段与已有教学占用重叠");
+        if (!lifecycle.lockAffected(id, start, end).isEmpty()) throw conflict("该时段与有效预约冲突，请先处理受影响预约");
+        if (!schedules.lockOverlappingTeaching(id, start, end, exclude).isEmpty()) throw conflict("该时段与已有占用重叠");
     }
     private void preserveBookings(long id, LocalDateTime start, LocalDateTime end) {
         for (var booking : lifecycle.lockAffected(id, start, end)) {
@@ -191,7 +209,8 @@ public class ScheduleService {
         if (!start.isBefore(end)) throw invalid("开始时间必须早于结束时间");
     }
     private static String type(String value) {
-        if (!"OPEN".equals(value) && !"TEACHING".equals(value)) throw invalid("维护类型必须是OPEN或TEACHING");
+        if (!"OPEN".equals(value) && !"TEACHING".equals(value)
+                && (value == null || !OCCUPANCIES.containsKey(value))) throw invalid("不支持维护该时段类型");
         return value;
     }
     private static String note(String value) { return value == null || value.isBlank() ? null : value.trim(); }

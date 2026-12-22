@@ -3,7 +3,7 @@ info:
   title: CampusShare XIA-3 时段维护接口
   version: 0.2.0
   description: |
-    资源管理员维护开放时间（OPEN）与教学占用（TEACHING）。复用主后端 resource_opening、
+    资源管理员维护开放时间（OPEN）、教学占用（TEACHING）、考试占用（EXAM）、活动占用（ACTIVITY）和其他占用（OTHER）。复用主后端 resource_opening、
     resource_block 两张表，不另建时段表。写操作在服务端校验登录态、RESOURCE_ADMIN 角色、
     资源存在性与同类型时段重叠（半开区间）。锁资源后当前读；教学占用不能侵占有效预约，开放调整不能破坏预约覆盖。
     返回EXTERNAL/DISABLED只读记录；DELETE必须携带type，以免两表ID同号误定位。所有维护留存前后快照。
@@ -148,6 +148,55 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
+  /admin/resources/{resourceId}/occupancies:
+    post:
+      operationId: createOccupancy
+      summary: 新增考试、活动或其他占用
+      parameters:
+        - name: resourceId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[1-9][0-9]*$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OccupancyCreateRequest'
+      responses:
+        '201':
+          description: 占用安排已保存
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduleResponse'
+        '400':
+          description: 参数不合法（INVALID_ARGUMENT）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 非资源管理员（FORBIDDEN）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 资源不存在（RESOURCE_NOT_FOUND）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 与已有教学占用重叠（SCHEDULE_CONFLICT）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
   /admin/schedules/{scheduleId}:
     put:
       operationId: updateSchedule
@@ -212,7 +261,7 @@ paths:
           description: 与scheduleId共同定位；EXTERNAL和DISABLED不可在此删除
           schema:
             type: string
-            enum: [OPEN, TEACHING]
+            enum: [OPEN, TEACHING, EXAM, ACTIVITY, OTHER]
       responses:
         '200':
           description: 时段安排已删除
@@ -328,7 +377,7 @@ components:
         scheduleId: {type: string}
         resourceId: {type: string}
         resourceName: {type: string}
-        type: {type: string, enum: [OPEN, TEACHING, EXTERNAL, DISABLED]}
+        type: {type: string, enum: [OPEN, TEACHING, EXAM, ACTIVITY, OTHER, EXTERNAL, DISABLED]}
         startTime: {type: string, format: date-time}
         endTime: {type: string, format: date-time}
         note: {type: string, nullable: true}
@@ -346,11 +395,17 @@ components:
         startTime: {type: string, format: date-time}
         endTime: {type: string, format: date-time}
         reason: {type: string, maxLength: 200, description: 教学说明，空时后端记为“教学占用”}
+    OccupancyCreateRequest:
+      allOf:
+        - $ref: '#/components/schemas/ScheduleUpdateRequest'
+        - type: object
+          properties:
+            type: {type: string, enum: [EXAM, ACTIVITY, OTHER]}
     ScheduleUpdateRequest:
       type: object
       required: [type, startTime, endTime]
       properties:
-        type: {type: string, enum: [OPEN, TEACHING]}
+        type: {type: string, enum: [OPEN, TEACHING, EXAM, ACTIVITY, OTHER]}
         startTime: {type: string, format: date-time}
         endTime: {type: string, format: date-time}
         note: {type: string, maxLength: 200}

@@ -159,9 +159,11 @@ public class ReservationService {
             throw new BusinessException(400, "INVALID_ARGUMENT", "不能预约已经开始的时段");
         }
         boolean multi = LibrarySpaces.supports(resource.getResourceType());
-        if (!multi && !seat && (!start.toLocalDate().equals(now.toLocalDate())
-                || end.isAfter(now.toLocalDate().plusDays(1).atStartOfDay()))) {
-            throw new BusinessException(400, "SAME_DAY_ONLY", "当前仅支持当天预约，不支持提前或跨天预约");
+        boolean nextDayAllowed = "CLASSROOM".equals(resource.getResourceType())
+                || SportsBookingRules.isSportsResource(resource.getResourceType());
+        if (!multi && !seat && (start.toLocalDate().isAfter(now.toLocalDate().plusDays(nextDayAllowed ? 1 : 0))
+                || end.isAfter(start.toLocalDate().plusDays(1).atStartOfDay()))) {
+            throw new BusinessException(400, "SAME_DAY_ONLY", nextDayAllowed ? "仅支持今天或明天的同日时段" : "当前仅支持当天预约，不支持提前或跨天预约");
         }
         if (!resource.isEnabled()) {
             throw new BusinessException(409, "RESOURCE_UNAVAILABLE", "资源已停用");
@@ -229,7 +231,7 @@ public class ReservationService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<ReservationVO> mine(String status, OffsetDateTime from, OffsetDateTime to,
+    public PageResponse<ReservationVO> mine(String status, String category, OffsetDateTime from, OffsetDateTime to,
                                             int page, int size) {
         CurrentUser user = currentUserProvider.require();
         if (page < 1) {
@@ -245,11 +247,12 @@ public class ReservationService {
             throw new BusinessException(400, "INVALID_ARGUMENT", "开始筛选时间必须早于结束筛选时间");
         }
 
-        long total = reservationMapper.countMine(user.userId(), normalizedStatus, fromLocal, toLocal);
+        var resourceTypes = resourceTypesForCategory(category);
+        long total = reservationMapper.countMine(user.userId(), normalizedStatus, fromLocal, toLocal, resourceTypes);
         long offset = (long) (page - 1) * size;
         if (offset >= total) return new PageResponse<>(List.of(), total, page, size);
         List<ReservationVO> items = reservationMapper
-                .listMine(user.userId(), normalizedStatus, fromLocal, toLocal, offset, size)
+                .listMine(user.userId(), normalizedStatus, fromLocal, toLocal, resourceTypes, offset, size)
                 .stream().map(this::toVO).toList();
         return new PageResponse<>(items, total, page, size);
     }
@@ -271,7 +274,7 @@ public class ReservationService {
         String normalizedLocation = location == null || location.isBlank() ? null : location.trim();
         LocalDateTime from = date == null ? null : date.atStartOfDay();
         LocalDateTime to = date == null ? null : date.plusDays(1).atStartOfDay();
-        var resourceTypes = adminResourceTypes(category);
+        var resourceTypes = resourceTypesForCategory(category);
         long total = reservationMapper.countAdmin(normalizedLocation, from, to, normalizedStatus, resourceTypes);
         long offset = (long) (page - 1) * size;
         if (offset >= total) return new PageResponse<>(List.of(), total, page, size);
@@ -294,11 +297,11 @@ public class ReservationService {
         String normalizedLocation = location == null || location.isBlank() ? null : location.trim();
         LocalDateTime from = date == null ? null : date.atStartOfDay();
         LocalDateTime to = date == null ? null : date.plusDays(1).atStartOfDay();
-        return reservationMapper.listAdminForExport(normalizedLocation, from, to, normalizedStatus, adminResourceTypes(category))
+        return reservationMapper.listAdminForExport(normalizedLocation, from, to, normalizedStatus, resourceTypesForCategory(category))
                 .stream().map(this::toAdminVO).toList();
     }
 
-    private static Set<String> adminResourceTypes(String category) {
+    private static Set<String> resourceTypesForCategory(String category) {
         if (category == null || category.isBlank()) return Set.of();
         return switch (category.trim().toUpperCase(java.util.Locale.ROOT)) {
             case "LIBRARY" -> {

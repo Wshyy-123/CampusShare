@@ -1,3 +1,4 @@
+import { formatHour } from "../utils/presentation";
 import { computed } from "vue";
 import { createDemoCampusService } from "../services/demoCampusService";
 import { createApiCampusService } from "../api/campusApi";
@@ -94,6 +95,10 @@ export function useCampus() {
     checkOutAtPlace: async (
       ...args: Parameters<typeof service.checkOutAtPlace>
     ) => run(() => service.checkOutAtPlace(...args)),
+    seatClosingText(id: string, date: string) {
+      const end = service.closingHour(id, date);
+      return end == null ? "暂无开放时间" : "开放至 " + formatHour(end);
+    },
     slots: service.slots,
     freeMinutes: (id:string,date:string)=>service.freeMinutes?.(id,date) ?? [],
     isPeriodAvailable: service.isPeriodAvailable,

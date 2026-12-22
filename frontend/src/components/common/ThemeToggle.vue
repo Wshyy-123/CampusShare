@@ -5,8 +5,19 @@ import AppIcon from "./AppIcon.vue";
 const key = "campusshare:theme";
 const light = ref(typeof document !== "undefined" && document.documentElement.dataset.theme === "light");
 const next = computed(() => light.value ? "深色" : "浅色");
+let fadeTimer: number | undefined;
+
+function clearFade() {
+  window.clearTimeout(fadeTimer);
+  document.documentElement.classList.remove("theme-fading");
+}
 
 function applyTheme(useLight: boolean) {
+  if (useLight !== light.value && window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches) {
+    window.clearTimeout(fadeTimer);
+    document.documentElement.classList.add("theme-fading");
+    fadeTimer = window.setTimeout(clearFade, 400);
+  }
   light.value = useLight;
   document.documentElement.dataset.theme = useLight ? "light" : "dark";
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
@@ -26,7 +37,10 @@ function sync(event: StorageEvent) {
   if (event.key === key || event.key === null) applyTheme(event.newValue === "light");
 }
 onMounted(() => window.addEventListener("storage", sync));
-onBeforeUnmount(() => window.removeEventListener("storage", sync));
+onBeforeUnmount(() => {
+  window.removeEventListener("storage", sync);
+  clearFade();
+});
 </script>
 
 <template>
@@ -41,6 +55,20 @@ onBeforeUnmount(() => window.removeEventListener("storage", sync));
     <span>{{ next }}</span>
   </button>
 </template>
+
+<style>
+@media (prefers-reduced-motion: no-preference) {
+  :root.theme-fading,
+  :root.theme-fading *,
+  :root.theme-fading *::before,
+  :root.theme-fading *::after {
+    transition-property: background-color, color, border-color, box-shadow, fill, stroke, stop-color !important;
+    transition-duration: 350ms !important;
+    transition-timing-function: ease-in-out !important;
+    transition-delay: 0s !important;
+  }
+}
+</style>
 
 <style scoped>
 .theme-toggle {

@@ -5,6 +5,7 @@ import type {
 } from "../types/api";
 import type {
   Reservation,
+  ReservationCategory,
   PlaceScanPayload,
   CardSwipePayload,
   ImportPreviewRequestPayload,
@@ -90,7 +91,7 @@ export interface CampusService {
   state: CampusState;
   load(): Promise<void>;
   reset(): void;
-  loadBookings(status?: string, page?: number, size?: number): Promise<void>;
+  loadBookings(status?: string, page?: number, size?: number, category?: ReservationCategory): Promise<void>;
   recentSeatIds(): Promise<string[]>;
   loadAvailability(resourceId: string, date: string): Promise<void>;
   // API模式须读取服务端返回的可用性缓存；不能在浏览器代替服务端裁定冲突。
@@ -113,6 +114,7 @@ export interface CampusService {
     reservationId: string,
     scan: PlaceScanPayload,
   ): Promise<Reservation>;
+  closingHour(id: string, date: string): number | undefined;
   freeMinutes?(id:string,date:string): {from:number;to:number}[];
   isPeriodAvailable(resourceId: string, date: string, start: number, end: number): boolean;
   reserve(

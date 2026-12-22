@@ -1,7 +1,7 @@
 import { localDate } from "./presentation";
 
 export function isBookingDay(date: string, now = Date.now()): boolean {
-  return date === localDate(new Date(now));
+  return date === localDate(new Date(now)) || date === localDate(new Date(now + 86_400_000));
 }
 
 /** Hours in the campus timezone; never interpret a browser's local timezone as campus time. */

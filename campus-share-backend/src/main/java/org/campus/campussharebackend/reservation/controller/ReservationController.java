@@ -44,13 +44,14 @@ public class ReservationController {
     @GetMapping("/mine")
     public ApiResponse<PageResponse<ReservationVO>> mine(
             @RequestParam(required = false) String status,
+            @RequestParam(required = false) String category,
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime from,
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime to,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return ApiResponse.ok("OK", reservationService.mine(status, from, to, page, size));
+        return ApiResponse.ok("OK", reservationService.mine(status, category, from, to, page, size));
     }
 
     @GetMapping("/{reservationId}")

@@ -30,6 +30,11 @@ class AdminReservationQueryIntegrationTest extends BookingClockTestBase {
                                 """.formatted(iso(tomorrowAt(0,0)), iso(tomorrowAt(0,0).plusDays(1)))))
                 .andExpect(status().isCreated());
 
+        mockMvc.perform(get("/api/v1/admin/reservations").param("location", "A-01").param("category", "LIBRARY"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.items[0].unitLabel").value("A-01"));
+
         mockMvc.perform(get("/api/v1/admin/reservations").param("location", "图书馆"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(1))

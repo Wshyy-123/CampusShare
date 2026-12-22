@@ -43,10 +43,13 @@ export async function request<T>(
         options.body === undefined ? undefined : JSON.stringify(options.body),
       signal: options.signal ?? AbortSignal.timeout(15000),
     });
-  } catch {
+  } catch (error) {
+    const name = error instanceof Error ? error.name : "";
     throw new ApiError(
       "NETWORK_ERROR",
-      "无法连接后端或请求已取消，请检查连接后重试",
+      name === "TimeoutError" ? "请求超时，请稍后重试"
+        : name === "AbortError" ? "请求已取消"
+        : "无法连接后端，请检查连接后重试",
     );
   }
   if (response.status === 204 && response.ok) return undefined as T;

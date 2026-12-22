@@ -25,6 +25,7 @@ export const reservationsApi = {
 
   mine(params: {
     status?: string;
+    category?: ReservationCategory;
     page?: number;
     size?: number;
   }): Promise<PageData<Reservation>> {
